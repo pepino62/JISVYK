@@ -114,6 +114,22 @@ namespace JISVYK.VykovekUtility
         /// <summary> nakovek zadan rucne "R" (DDL.FDL10) </summary>
         public string FNRucne { get; set; } = "";
 
+        // --- pomocne sloupce vypoctu hmotnosti (VFP tmv N(6,2), VME19_A_HMOTNOST) - kovane rozmery v dm ---
+        /// <summary> VFP tmv.fah - kovany rozmer A / D v dm </summary>
+        public double FAh { get; set; }
+        /// <summary> VFP tmv.fbh - kovany rozmer B v dm </summary>
+        public double FBh { get; set; }
+        /// <summary> VFP tmv.fdh - kovany prumer diry v dm </summary>
+        public double FDh { get; set; }
+        /// <summary> VFP tmv.flh - kovana delka v dm </summary>
+        public double FLh { get; set; }
+        /// <summary> VFP tmv.f2705h - delka nakovku v dm </summary>
+        public double F2705h { get; set; }
+        /// <summary> VFP tmv.f2706h - rozmer D / A nakovku v dm </summary>
+        public double F2706h { get; set; }
+        /// <summary> VFP tmv.f2707h - rozmer H / B nakovku v dm </summary>
+        public double F2707h { get; set; }
+
         public Modul Kopie() => (Modul)MemberwiseClone();
 
         public override string ToString() => $"{FSort} {FTyp} {FOzn} A{FAc}/{FAk} B{FBc}/{FBk} L{FLc}/{FLk} D{FDc}/{FDk}{(FNakovek ? " nakovek " + FTypNak : "")}";

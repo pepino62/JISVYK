@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
-             d:DesignHeight="750" d:DesignWidth="1100"
+             d:DesignHeight="800" d:DesignWidth="1150"
              xmlns:jr="clr-namespace:JisResources;assembly=JisResources">
 
     <Grid x:Name="USERGRID" Margin="5">
@@ -14,24 +14,50 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <Grid.Resources>
             <Style x:Key="VkPopis" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="DimGray" />
-                <Setter Property="Margin" Value="0,1,6,1" />
+                <Setter Property="Margin" Value="0,2,6,2" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
             <Style x:Key="VkHodnota" TargetType="TextBlock">
                 <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Margin" Value="0,1,0,1" />
+                <Setter Property="Margin" Value="0,2,0,2" />
                 <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="VkCislo" TargetType="TextBox">
+                <Setter Property="Width" Value="52" />
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Margin" Value="0,1,0,1" />
+                <Setter Property="HorizontalContentAlignment" Value="Right" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="VkCombo" TargetType="ComboBox">
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Margin" Value="0,1,0,1" />
+                <Setter Property="DisplayMemberPath" Value="Text" />
+                <Setter Property="SelectedValuePath" Value="Kod" />
             </Style>
             <Style x:Key="VkPanel" TargetType="Border">
                 <Setter Property="Padding" Value="8,4" />
                 <Setter Property="Background" Value="#FBFAF7" />
                 <Setter Property="BorderBrush" Value="#B9B09E" />
                 <Setter Property="BorderThickness" Value="1" />
+            </Style>
+            <Style x:Key="VkTlacitko" TargetType="Button">
+                <Setter Property="Height" Value="26" />
+                <Setter Property="MinWidth" Value="26" />
+                <Setter Property="Margin" Value="0,0,3,0" />
+                <Setter Property="Padding" Value="6,0" />
+                <Style.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Opacity" Value="0.4" />
+                    </Trigger>
+                </Style.Triggers>
             </Style>
         </Grid.Resources>
 
@@ -51,7 +77,7 @@
             </StackPanel>
         </Border>
 
-        <!-- zahlavi: zakazka, BC, vykres, provedeni (VFP VME19 txt F102 / F201 / F802 / F213) -->
+        <!-- zahlavi: zakazka, BC, vykres, provedeni (VFP VME19_CNT007) -->
         <Border Grid.Row="1" Margin="0,0,0,5" Style="{StaticResource VkPanel}" Background="#EFECE4">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -84,12 +110,13 @@
                     <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Zakaznik}" Style="{StaticResource VkHodnota}" TextTrimming="CharacterEllipsis" />
                 </Grid>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
-                    <Button Content=" Obnovit " Click="Obnovit_Click" ToolTip="Znovu načíst výkovek z databáze" />
+                    <TextBlock Text="{Binding NeulozenoText}" Foreground="Firebrick" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <Button Content=" Obnovit " Click="Obnovit_Click" ToolTip="Načíst poslední uložený stav výkovku z databáze" />
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- nacrt vykovku (VFP _CANVASV 800 x 500) + udaje vykovku -->
+        <!-- nacrt vykovku (VFP _CANVASV 800 x 500) + udaje vykovku (VFP VME19_CNT003) -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -101,33 +128,164 @@
                 </Border>
             </Border>
 
-            <Border Grid.Column="1" Margin="5,0,0,0" Style="{StaticResource VkPanel}" MinWidth="270">
+            <Border Grid.Column="1" Margin="5,0,0,0" Style="{StaticResource VkPanel}" Width="300">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Udaje}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,0,0,1">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="115"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Popis}" Style="{StaticResource VkPopis}" FontWeight="{Binding Vaha}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Hodnota}" Style="{StaticResource VkHodnota}" Foreground="{Binding Barva}"
-                                               TextWrapping="Wrap" MaxWidth="220" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <Grid x:Name="PanelUdaju">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="92"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="Tvar" Style="{StaticResource VkPopis}" />
+                        <ComboBox x:Name="CboZatrideni" Grid.Row="0" Grid.Column="1" Style="{StaticResource VkCombo}" SelectionChanged="Zatrideni_Changed"
+                                  ToolTip="Tvarové zatřídění výkovku" />
+                        <TextBlock Grid.Row="1" Text="Typ" Style="{StaticResource VkPopis}" />
+                        <TextBlock x:Name="TxtTyp" Grid.Row="1" Grid.Column="1" Style="{StaticResource VkHodnota}" Foreground="#408080" TextWrapping="Wrap"
+                                   ToolTip="Typ výkovku - určí se ze sestavy modulů" />
+                        <TextBlock Grid.Row="2" Text="Norma" Style="{StaticResource VkPopis}" />
+                        <ComboBox x:Name="CboNorma" Grid.Row="2" Grid.Column="1" Style="{StaticResource VkCombo}" SelectionChanged="Norma_Changed" />
+
+                        <TextBlock Grid.Row="3" Text="Postup" Style="{StaticResource VkPopis}" />
+                        <TextBlock x:Name="TxtPostup" Grid.Row="3" Grid.Column="1" Style="{StaticResource VkHodnota}" Foreground="Blue"
+                                   ToolTip="Požadavek postupu na nákovky a PTZ" />
+
+                        <TextBlock Grid.Row="4" Text="PTZ" Style="{StaticResource VkPopis}" />
+                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
+                            <ComboBox x:Name="CboPtz" Width="80" Style="{StaticResource VkCombo}" SelectionChanged="Ptz_Changed" />
+                            <TextBox x:Name="TxtF1826" Style="{StaticResource VkCislo}" Width="40" Margin="6,1,0,1" LostFocus="Udaj_LostFocus" Tag="F1826"
+                                     ToolTip="Počet PTZ" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="5" Text="Jako vícekus" Style="{StaticResource VkPopis}" />
+                        <ComboBox x:Name="CboVicekus" Grid.Row="5" Grid.Column="1" Width="80" HorizontalAlignment="Left" Style="{StaticResource VkCombo}"
+                                  SelectionChanged="Vicekus_Changed" />
+
+                        <TextBlock Grid.Row="6" Text="Tolerance" Style="{StaticResource VkPopis}" />
+                        <CheckBox x:Name="ChkTolRucne" Grid.Row="6" Grid.Column="1" Content="ručně" VerticalAlignment="Center" Click="TolRucne_Click"
+                                  ToolTip="Ruční zadání přídavku a tolerancí výkovku" />
+                        <TextBlock Grid.Row="7" Text="  D" Style="{StaticResource VkPopis}" />
+                        <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="TxtPrid" Style="{StaticResource VkCislo}" Width="36" LostFocus="Udaj_LostFocus" Tag="FXPrid" ToolTip="přídavek" />
+                            <TextBlock Text=" +" VerticalAlignment="Center" />
+                            <TextBox x:Name="TxtTolP" Style="{StaticResource VkCislo}" Width="44" LostFocus="Udaj_LostFocus" Tag="FXTolP" />
+                            <TextBlock Text=" −" VerticalAlignment="Center" />
+                            <TextBox x:Name="TxtTolM" Style="{StaticResource VkCislo}" Width="44" LostFocus="Udaj_LostFocus" Tag="FXTolM" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="8" Text="  L" Style="{StaticResource VkPopis}" />
+                        <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="TxtPridD" Style="{StaticResource VkCislo}" Width="36" LostFocus="Udaj_LostFocus" Tag="FXPrid_D" ToolTip="přídavek" />
+                            <TextBlock Text=" +" VerticalAlignment="Center" />
+                            <TextBox x:Name="TxtTolPD" Style="{StaticResource VkCislo}" Width="44" LostFocus="Udaj_LostFocus" Tag="FXTolP_D" />
+                            <TextBlock Text=" −" VerticalAlignment="Center" />
+                            <TextBox x:Name="TxtTolMD" Style="{StaticResource VkCislo}" Width="44" LostFocus="Udaj_LostFocus" Tag="FXTolM_D" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="LblDelkaC" Grid.Row="9" Text="Délka čistá" Style="{StaticResource VkPopis}" />
+                        <TextBlock x:Name="TxtF40C" Grid.Row="9" Grid.Column="1" Style="{StaticResource VkHodnota}" Foreground="Blue" />
+                        <TextBlock Grid.Row="10" Text="kovaná" Style="{StaticResource VkPopis}" />
+                        <StackPanel Grid.Row="10" Grid.Column="1" Orientation="Horizontal">
+                            <TextBlock x:Name="TxtF40K" Style="{StaticResource VkHodnota}" Foreground="Red" MinWidth="44" />
+                            <TextBlock Text=" +" VerticalAlignment="Center" />
+                            <TextBox x:Name="TxtF40TP" Style="{StaticResource VkCislo}" Width="36" Foreground="Red" LostFocus="Udaj_LostFocus" Tag="F40TP" />
+                            <TextBlock Text=" −" VerticalAlignment="Center" />
+                            <TextBox x:Name="TxtF40TM" Style="{StaticResource VkCislo}" Width="36" Foreground="Red" LostFocus="Udaj_LostFocus" Tag="F40TM" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="LblMatrice1" Grid.Row="11" Text="Matrice č. 1" Style="{StaticResource VkPopis}" />
+                        <TextBox x:Name="TxtMatrice1" Grid.Row="11" Grid.Column="1" Style="{StaticResource VkCislo}" Width="90" HorizontalAlignment="Left"
+                                 HorizontalContentAlignment="Left" MaxLength="10" LostFocus="Udaj_LostFocus" Tag="FDA52" />
+                        <TextBlock x:Name="LblMatrice2" Grid.Row="12" Text="Matrice č. 2" Style="{StaticResource VkPopis}" />
+                        <TextBox x:Name="TxtMatrice2" Grid.Row="12" Grid.Column="1" Style="{StaticResource VkCislo}" Width="90" HorizontalAlignment="Left"
+                                 HorizontalContentAlignment="Left" MaxLength="10" LostFocus="Udaj_LostFocus" Tag="FDA53" />
+
+                        <TextBlock Grid.Row="13" Text="Hmotnost" Style="{StaticResource VkPopis}" FontWeight="SemiBold" />
+                        <Grid Grid.Row="14" Grid.ColumnSpan="2" Margin="10,0,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="vypočtená" Style="{StaticResource VkPopis}" />
+                            <TextBox x:Name="TxtF1926" Grid.Column="1" Style="{StaticResource VkCislo}" Margin="0,1,12,1" LostFocus="Udaj_LostFocus" Tag="F1926" />
+                            <TextBlock Grid.Column="2" Text="kovaná" Style="{StaticResource VkPopis}" />
+                            <TextBox x:Name="TxtF1927" Grid.Column="3" Style="{StaticResource VkCislo}" Foreground="Red" LostFocus="Udaj_LostFocus" Tag="F1927" />
+                            <TextBlock Grid.Row="1" Text="spotřební" Style="{StaticResource VkPopis}" />
+                            <TextBox x:Name="TxtF1928" Grid.Row="1" Grid.Column="1" Style="{StaticResource VkCislo}" Margin="0,1,12,1" LostFocus="Udaj_LostFocus" Tag="F1928" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="nákovků" Style="{StaticResource VkPopis}" />
+                            <TextBox x:Name="TxtF1929" Grid.Row="1" Grid.Column="3" Style="{StaticResource VkCislo}" LostFocus="Udaj_LostFocus" Tag="F1929" />
+                        </Grid>
+                        <TextBlock x:Name="TxtModuly" Grid.Row="15" Grid.ColumnSpan="2" Style="{StaticResource VkPopis}" Margin="0,6,0,0" />
+                    </Grid>
                 </ScrollViewer>
             </Border>
         </Grid>
 
-        <!-- mrizka modulu (VFP grid tmw: radek = udaj, sloupec = modul) -->
-        <DataGrid x:Name="MrizkaModulu" Grid.Row="3" Margin="0,5,0,0" AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserSortColumns="False" CanUserReorderColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
-                  SelectionUnit="Cell" GridLinesVisibility="All" HorizontalGridLinesBrush="#D0C8B8" VerticalGridLinesBrush="#D0C8B8"
-                  MaxHeight="300" LoadingRow="MrizkaModulu_LoadingRow" />
+        <!-- lista modulu (VFP VME19_CNT002, VME19_CNT006) -->
+        <Border Grid.Row="3" Margin="0,5,0,0" Padding="4,3" Background="#F4F2EC" BorderBrush="#B9B09E" BorderThickness="1">
+            <WrapPanel>
+                <Button x:Name="BtnNakVlevo" Style="{StaticResource VkTlacitko}" Click="NakovekVlevo_Click" Content="◄ nákovek"
+                        ToolTip="Přidat nákovek vlevo / nahoře" />
+                <Button x:Name="BtnPridat" Style="{StaticResource VkTlacitko}" Click="Pridat_Click" Content="+ modul"
+                        ToolTip="Přidat modul za vybraný modul (bez výběru na konec)" />
+                <Button x:Name="BtnVlozit" Style="{StaticResource VkTlacitko}" Click="Vlozit_Click" Content="vložit před"
+                        ToolTip="Vsunout modul před vybraný modul" />
+                <Button x:Name="BtnOpravit" Style="{StaticResource VkTlacitko}" Click="Opravit_Click" Content="opravit"
+                        ToolTip="Oprava vybraného modulu / nákovku (také dvojklik na řádek „modul“)" />
+                <Button x:Name="BtnSmazat" Style="{StaticResource VkTlacitko}" Click="Smazat_Click" Content="vymazat"
+                        ToolTip="Vymazat vybraný modul" />
+                <Button x:Name="BtnNakVpravo" Style="{StaticResource VkTlacitko}" Click="NakovekVpravo_Click" Content="nákovek ►"
+                        ToolTip="Přidat nákovek vpravo / dole" />
+                <Border Width="1" Margin="6,2" Background="#B9B09E" />
+                <Button x:Name="BtnVypocet" Style="{StaticResource VkTlacitko}" Click="Vypocet_Click" Content="výpočet"
+                        ToolTip="Výpočet tolerancí, kovaných rozměrů a hmotnosti" />
+                <Button x:Name="BtnSmazatVse" Style="{StaticResource VkTlacitko}" Click="SmazatVse_Click" Content="vymazat vše"
+                        ToolTip="Vymaže všechny moduly" />
+                <Border Width="1" Margin="6,2" Background="#B9B09E" />
+                <Button x:Name="BtnUlozit" Style="{StaticResource VkTlacitko}" Click="Ulozit_Click" Content="uložit ▾" FontWeight="Bold"
+                        ToolTip="Uložit výkovek (VFP VME19 menu Uložit)">
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="MenuUlozit">
+                            <jr:JisMenuItem x:Name="MiUlozitOpravu" Header="Uložit pod stávajícím provedením" Click="UlozitOpravu_Click" />
+                            <jr:JisMenuItem x:Name="MiUlozitNove" Header="Uložit jako nové provedení" Click="UlozitNove_Click" />
+                            <Separator x:Name="SepZasobnik" />
+                            <jr:JisMenuItem x:Name="MiDoZasobniku" Header="Toto provedení do zásobníku" Click="DoZasobniku_Click" />
+                            <jr:JisMenuItem x:Name="MiPriraditBc" Header="Přiřadit toto provedení k b.č." Click="PriraditBc_Click" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <TextBlock Text="Dvojklik na buňku = oprava hodnoty" Foreground="DimGray" VerticalAlignment="Center" Margin="12,0,0,0" />
+            </WrapPanel>
+        </Border>
 
-        <TextBlock Grid.Row="4" Margin="2,4,2,0" Text="{Binding Stav}" Foreground="Firebrick" TextWrapping="Wrap" />
+        <!-- mrizka modulu (VFP grid tmw: radek = udaj, sloupec = modul) -->
+        <DataGrid x:Name="MrizkaModulu" Grid.Row="4" Margin="0,3,0,0" AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserSortColumns="False" CanUserReorderColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
+                  SelectionUnit="Cell" SelectionMode="Single" GridLinesVisibility="All" HorizontalGridLinesBrush="#D0C8B8" VerticalGridLinesBrush="#D0C8B8"
+                  MaxHeight="300" LoadingRow="MrizkaModulu_LoadingRow" SelectedCellsChanged="MrizkaModulu_SelectedCellsChanged"
+                  MouseDoubleClick="MrizkaModulu_MouseDoubleClick" PreviewKeyDown="MrizkaModulu_PreviewKeyDown" />
+
+        <TextBlock Grid.Row="5" Margin="2,4,2,0" Text="{Binding Stav}" Foreground="Firebrick" TextWrapping="Wrap" />
     </Grid>
 </jr:JisUserControl>

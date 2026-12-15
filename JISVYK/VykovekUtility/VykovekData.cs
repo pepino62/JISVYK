@@ -119,6 +119,43 @@ namespace JISVYK.VykovekUtility
         /// <summary> autor a datum posledni zmeny provedeni (DDA.FDA30 / FDA31) - jen zobrazeni </summary>
         public string FDA30 { get; set; } = "";
         public DateTime? FDA31 { get; set; }
+
+        // --- editace (VFP tmx) ---
+        /// <summary> oprava existujiciho modulu (VFP tmx.fmodify - VME19_MODUL pctyp '3') </summary>
+        public bool FModify { get; set; }
+        /// <summary> puvodni tvarove zatrideni pred zmenou v combu (VFP tmx.fdf01x) </summary>
+        public string FDF01X { get; set; } = "";
+        /// <summary> VFP tmx.ftusla </summary>
+        public int FTusla { get; set; }
+
+        // --- vypocty (VFP tmx, VME19_A_HMOTNOST / A_ROZMERY_OK / A_POMERY) ---
+        /// <summary> VFP tmx.fpolptz - '1' = hmotnost z poloviny PTZ (Vitkovice); ve VME19 se neplni </summary>
+        public string FPolPtz { get; set; } = "";
+        /// <summary> VFP tmx.f04h - nejvetsi kovany prumer v dm (N(6,2)) </summary>
+        public double F04H { get; set; }
+        /// <summary> VFP tmx.f05h - kovana dira prvniho modulu v dm (N(6,2)) </summary>
+        public double F05H { get; set; }
+        /// <summary> VFP tmx.f26h - ve VME19 se neplni (N(6,2)) </summary>
+        public double F26H { get; set; }
+        /// <summary> VFP tmx.f40h - celkova kovana delka v dm (N(6,2)) </summary>
+        public double F40H { get; set; }
+        /// <summary> VFP tmx.fax - kovany prumer (jen u jedineho modulu) pro tvarovou kontrolu </summary>
+        public int FAX { get; set; }
+        /// <summary> VFP tmx.fbx </summary>
+        public int FBX { get; set; }
+        /// <summary> VFP tmx.flx - kovana delka (jen u jedineho modulu) pro tvarovou kontrolu </summary>
+        public int FLX { get; set; }
+        /// <summary> VFP tmx.fdx - kovana dira prvniho modulu pro tvarovou kontrolu </summary>
+        public int FDX { get; set; }
+        /// <summary> VFP tmx.f26x </summary>
+        public int F26X { get; set; }
+        /// <summary> VFP tmx.f40x - celkova kovana delka </summary>
+        public int F40X { get; set; }
+        /// <summary> VFP tmx.fdad - odpoved na dotaz zruseni diry (1 zrusit, 2 ponechat, 0 neptano) </summary>
+        public int FDad { get; set; }
+
+        /// <summary> kopie ridicich udaju (zaloha VFP _tmx) </summary>
+        public RidiciUdaje Kopie() => (RidiciUdaje)MemberwiseClone();
     }
 
     /// <summary>
@@ -141,8 +178,13 @@ namespace JISVYK.VykovekUtility
     /// <summary>
     /// vykovek - nacteni (VFP VME19 init: VME19_01WHERE, VME19_01TMP, VME19_READ, VME19_READ01, VME19_A_MODULY, VME19_A_SLOUPCE)
     /// </summary>
-    public class Vykovek
+    public partial class Vykovek
     {
+        /// <summary> dotaz Ano/Ne uzivateli (VFP xAno) - nastavuje UI; bez UI = true </summary>
+        public Func<string, bool> Otazka { get; set; } = s => true;
+        /// <summary> zprava uzivateli (VFP xOk) - nastavuje UI </summary>
+        public Action<string> Zprava { get; set; } = s => { };
+
         public HlavickaVykovku Hlavicka { get; set; } = new HlavickaVykovku();
         public RidiciUdaje Tmx { get; set; } = new RidiciUdaje();
         /// <summary> moduly a nakovky v poradi FSort (VFP tmv) </summary>
@@ -285,6 +327,7 @@ namespace JISVYK.VykovekUtility
                 x.FIsVypocet = "1";
                 x.FDE01 = S( r, "fde01" );
                 x.FDF01 = S( r, "fdf01" );
+                x.FDF01X = x.FDF01;
                 x.F1829 = S( r, "fda03" );
                 x.F1826 = I( r, "fda04" );
                 x.F1926 = I( r, "fda10" );
@@ -357,7 +400,10 @@ namespace JISVYK.VykovekUtility
             }
 
             NactiModuly( fda01 );
-            // VFP: IF INLIST(fda50,' ','P') .And. !(fdf01='90') .And. !Empty(fdh02) -> VME19_A_HMOTNOST (dopocet hmotnosti prevedenych vykovku) - krok 3 (vypocty)
+            NactiZabiracky( fda01 );        // VFP VME19 init: VME19_ZAB_12
+            // VFP: pro vykovky bez normy (prevedene) dopocita hmotnosti (pro pripadny vypocet zabiracky)
+            if ((x.FDA50.Length == 0 || x.FDA50 == "P") && x.FDF01 != "90" && x.FDH02.Length > 0)
+                Hmotnost();
         }
 
         /// <summary> VFP VME19_READ01 - moduly DDK + nakovky DDL </summary>
@@ -608,8 +654,9 @@ namespace JISVYK.VykovekUtility
             return Goa.Table( tabulka );
         }
 
+        /// <summary> text sloupce - jen bez koncovych mezer jako VFP char (klice typu DDE.FDE01 ' 5' maji uvodni mezeru) </summary>
         internal static string S(DataRow r, string sloupec)
-            => r.Table.Columns.Contains( sloupec ) && !(r[ sloupec ] is DBNull) ? Convert.ToString( r[ sloupec ] ).Trim() : "";
+            => r.Table.Columns.Contains( sloupec ) && !(r[ sloupec ] is DBNull) ? Convert.ToString( r[ sloupec ] ).TrimEnd() : "";
 
         internal static int I(DataRow r, string sloupec)
             => r.Table.Columns.Contains( sloupec ) && !(r[ sloupec ] is DBNull) ? Convert.ToInt32( r[ sloupec ] ) : 0;

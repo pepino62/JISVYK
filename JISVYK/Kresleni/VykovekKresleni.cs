@@ -197,7 +197,8 @@ namespace JISVYK.Kresleni
             if (styl == "Z")
                 return new SolidBrush( Color.White );
             int.TryParse( (styl ?? "").Trim(), out int n );     // VFP VAL() - neciselne = 0
-            if (n < (int)HatchStyle.Min || n > (int)HatchStyle.Max)
+            // pozor: HatchStyle.Max = 4 (LargeGrid) - historicka hodnota, skutecny rozsah je 0..52 (SolidDiamond); 5 = DiagonalCross (nakovky)
+            if (n < (int)HatchStyle.Horizontal || n > (int)HatchStyle.SolidDiamond)
                 n = 0;
             return new HatchBrush( (HatchStyle)n, barva, Color.White );
         }
