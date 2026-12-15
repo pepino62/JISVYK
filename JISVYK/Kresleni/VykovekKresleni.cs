@@ -35,7 +35,53 @@ namespace JISVYK.Kresleni
         public Bitmap Vykresli(VykovekNacrt nacrt, IList<Prvek> prvky, double zvetseni = 1.0)
         {
             nacrt.PredKreslenim( prvky );
-            return Vykresli( prvky, nacrt.PosunX, nacrt.PosunY, zvetseni );
+            return Vykresli( prvky, nacrt.PosunX, VejdeSe( prvky, nacrt.PosunY ), zvetseni );
+        }
+
+        /// <summary>
+        /// oprava proti VFP: posun Y pocita s plochou 540 bodu, obrazek ma ale vysku 500 - horni kota svisleho vykovku
+        /// (napr. prumer nad modulem D1) se usekla. Pokud nacrt presahuje horni okraj, posune se dolu, pokud se tim
+        /// neusekne spodek (jinak se nacrt vystredi).
+        /// </summary>
+        double VejdeSe(IList<Prvek> prvky, double posunY)
+        {
+            if (prvky == null || prvky.Count == 0)
+                return posunY;
+            const int okraj = 4;
+            double horni = double.MinValue, dolni = double.MaxValue;
+            {
+                foreach (Prvek p in prvky)
+                {
+                    double h, d;
+                    switch (p.Typ)
+                    {
+                        case "2":
+                            h = Math.Max( p.Y1, p.Y2 );
+                            d = Math.Min( p.Y1, p.Y2 );
+                            break;
+                        case "5":
+                            using (Font pf = NovePismo( VelikostPisma( p.Cara, p.X2 == 17 ) ))
+                            {
+                                string text = (p.Text ?? "").TrimEnd();
+                                h = p.Y1 + (p.X2 == 1 || p.X2 == 17 ? MetrikaPisma.Delka( text, pf ) : MetrikaPisma.Vyska( pf ));
+                                d = p.Y1;
+                            }
+                            break;
+                        default:
+                            continue;
+                    }
+                    horni = Math.Max( horni, h );
+                    dolni = Math.Min( dolni, d );
+                }
+            }
+            if (horni == double.MinValue)
+                return posunY;
+            // obrazovka: y = Vyska - Y - posunY
+            double maxPosun = Vyska - okraj - horni;     // horni okraj nacrtu viditelny
+            double minPosun = okraj - dolni;              // dolni okraj nacrtu viditelny
+            if (posunY <= maxPosun)
+                return posunY;
+            return maxPosun >= minPosun ? maxPosun : (maxPosun + minPosun) / 2;
         }
 
         /// <summary> prvky do nove bitmapy s danym posunem (VFP nPosunX / nPosunY) </summary>
