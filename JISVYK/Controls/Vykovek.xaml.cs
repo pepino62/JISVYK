@@ -182,6 +182,8 @@ namespace JISVYK.Controls
             BtnVypocet.IsEnabled = je && v.LzeVypocet;
             BtnSmazatVse.IsEnabled = je && v.Moduly.Count > 0;
             BtnUlozit.IsEnabled = je && v.Hlavicka.F224.Length > 0;
+            BtnTisk.IsEnabled = je && v.Hlavicka.F224.Length > 0;
+            BtnNacrtNakovku.IsEnabled = je && v.Hlavicka.F224.Length > 0;
 
             // rezim zabiracky (VFP tmq.frezzab): skryje moduly, udaje a mrizku (VFP CNT002, CNT003, CNT006, GRD001)
             bool rezim = pageBase.RezimZabiracek;
@@ -489,6 +491,62 @@ namespace JISVYK.Controls
             using (new WaitCursor())
                 v.PrepocetVykovku();
             PoZmene();
+        }
+
+        #endregion
+
+        #region <<< Tisk, nacrt nakovku (VFP VME19_PRINT, VME19_NACRT_N1) >>>
+
+        /// <summary> VFP VME19_CMD006 - tisk vykovku (sestava REPGN) </summary>
+        private void Tisk_Click(object sender, RoutedEventArgs e)
+        {
+            var v = pageBase.Data;
+            if (v == null)
+                return;
+            try
+            {
+                System.Drawing.Bitmap obraz;
+                using (new WaitCursor())
+                    obraz = pageBase.NacrtProTisk();
+                using (obraz)
+                using (new PrepocetKurzor())
+                    Kresleni.VykovekTisk.Tisk( v, obraz );
+            }
+            catch (Exception ex)
+            {
+                Msg.Err( ex, id: "Tisk výkovku" );
+            }
+        }
+
+        /// <summary>
+        /// VFP VME19_CMD018 -> VME19_NACRT_N1 -> NAC01_NAKOVEK: prohlidka nacrtu nakovku (D94 druh 08 k vykresu) v JISNACRT;
+        /// vice nacrtu - JISNACRT nabidne vyber, BC pro prilohu DT_OBR
+        /// </summary>
+        private void NacrtNakovku_Click(object sender, RoutedEventArgs e)
+        {
+            var h = pageBase.Data?.Hlavicka;
+            if (h == null || h.F224.Length == 0)
+                return;
+            try
+            {
+                object o = SpravaDat.Scalar( "SELECT COUNT(*) FROM dbo.D94 WHERE F9402 = '08' AND F9403 = @f224", new { f224 = h.F224 } );
+                if (Convert.ToInt32( o ?? 0 ) == 0)
+                {
+                    Msg.Ok( "Náčrt nákovků neexistuje." );
+                    return;
+                }
+                ParamKey pk = new ParamKey( "T" );
+                pk.AddT( "F9401", "" );
+                pk.AddT( "F9402", "08" );
+                pk.AddT( "F9403", h.F224 );
+                pk.AddT( "FRW", "2" );
+                pk.AddT( "F201", h.F201 );
+                StartExterniProces.Call( "JISNACRT.EXE", SpravaParametru.CreateParJson( "TMQ", pk ), false );
+            }
+            catch (Exception ex)
+            {
+                Msg.Err( ex, id: "Náčrt nákovků - spuštění JISNACRT" );
+            }
         }
 
         #endregion
@@ -1321,6 +1379,28 @@ namespace JISVYK.Controls
                 return null;
             using (System.Drawing.Bitmap bmp = kresleni.Vykresli( generator, prvky, zvetseni ))
                 return NaBitmapSource( bmp );
+        }
+
+        /// <summary> nacrt pro tisk (VFP VME19_PRINT ukladal obrazek platna) - bez zvyrazneni vybraneho modulu a barev zabiracky </summary>
+        public System.Drawing.Bitmap NacrtProTisk()
+        {
+            if (Data == null)
+                return null;
+            string klic = ZvyraznenyKlic;
+            bool zab = RezimZabiracek;
+            ZvyraznenyKlic = "";
+            RezimZabiracek = false;
+            try
+            {
+                PripravNacrt();
+                return prvky == null || prvky.Count == 0 ? null : kresleni.Vykresli( generator, prvky, Kresleni.VykovekTisk.ZvetseniTisku );
+            }
+            finally
+            {
+                ZvyraznenyKlic = klic;
+                RezimZabiracek = zab;
+                PripravNacrt();
+            }
         }
 
         static System.Windows.Media.Imaging.BitmapSource NaBitmapSource(System.Drawing.Bitmap bmp)

@@ -329,6 +329,11 @@
                 <Button x:Name="BtnSmazatVse" Style="{StaticResource VkTlacitko}" Click="SmazatVse_Click" Content="vymazat vše"
                         ToolTip="Vymaže všechny moduly" />
                 <Border Width="1" Margin="6,2" Background="#B9B09E" />
+                <Button x:Name="BtnTisk" Style="{StaticResource VkTlacitko}" Click="Tisk_Click" Content="tisk"
+                        ToolTip="Vytisknout výkovek (záhlaví, náčrt, rozměry modulů a nákovků)" />
+                <Button x:Name="BtnNacrtNakovku" Style="{StaticResource VkTlacitko}" Click="NacrtNakovku_Click" Content="náčrt nákovků"
+                        ToolTip="Prohlídka náčrtu nákovků k výkresu (JISNACRT)" />
+                <Border Width="1" Margin="6,2" Background="#B9B09E" />
                 <Button x:Name="BtnUlozit" Style="{StaticResource VkTlacitko}" Click="Ulozit_Click" Content="uložit ▾" FontWeight="Bold"
                         ToolTip="Uložit výkovek (VFP VME19 menu Uložit)">
                     <Button.ContextMenu>
