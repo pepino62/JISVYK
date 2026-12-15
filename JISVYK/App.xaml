@@ -1,0 +1,15 @@
+<Application x:Class="JISVYK.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:JISVYK">
+
+    <!-- Jen pro navrhar (okno Design) - za behu se App nepouziva, aplikaci spousti StartClass (JisApplication nacita styly sam).
+         Bez tohoto souboru navrhar nenajde StaticResource styly z JisResources (LBL_SEPARATOR, SAY_NORMAL ...) a ukazuje chyby. -->
+    <Application.Resources>
+        <ResourceDictionary >
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/JisResources;component/Styles/JisStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

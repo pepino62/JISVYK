@@ -1,0 +1,133 @@
+<jr:JisUserControl x:Class="JISVYK.Controls.Vykovek"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
+             d:DesignHeight="750" d:DesignWidth="1100"
+             xmlns:jr="clr-namespace:JisResources;assembly=JisResources">
+
+    <Grid x:Name="USERGRID" Margin="5">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid.Resources>
+            <Style x:Key="VkPopis" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="DimGray" />
+                <Setter Property="Margin" Value="0,1,6,1" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="VkHodnota" TargetType="TextBlock">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Margin" Value="0,1,0,1" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="VkPanel" TargetType="Border">
+                <Setter Property="Padding" Value="8,4" />
+                <Setter Property="Background" Value="#FBFAF7" />
+                <Setter Property="BorderBrush" Value="#B9B09E" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
+        </Grid.Resources>
+
+        <!-- TEST panel (samostatne spusteni / ladeni) -->
+        <Border Grid.Row="0" Margin="0,0,0,5" Padding="5,3" Background="#FFF8E1" BorderBrush="#E0C080" BorderThickness="1"
+                Visibility="{Binding TestVisibility}">
+            <StackPanel Orientation="Horizontal">
+                <Label Content="TEST  provedení FDA01" VerticalContentAlignment="Center" Padding="2,0,4,0" />
+                <TextBox Text="{Binding TestFDA01, UpdateSourceTrigger=PropertyChanged}" Width="70" VerticalContentAlignment="Center" />
+                <Label Content="BČ F201" VerticalContentAlignment="Center" Padding="10,0,4,0" />
+                <TextBox Text="{Binding TestF201, UpdateSourceTrigger=PropertyChanged}" Width="70" VerticalContentAlignment="Center" />
+                <Label Content="výkres F224" VerticalContentAlignment="Center" Padding="10,0,4,0" />
+                <TextBox Text="{Binding TestF224, UpdateSourceTrigger=PropertyChanged}" Width="70" VerticalContentAlignment="Center" />
+                <Label Content="zásobník FDA01Z" VerticalContentAlignment="Center" Padding="10,0,4,0" />
+                <TextBox Text="{Binding TestFDA01Z, UpdateSourceTrigger=PropertyChanged}" Width="70" VerticalContentAlignment="Center" />
+                <Button Content=" Načíst " Margin="10,0,0,0" Click="TestNacist_Click" />
+            </StackPanel>
+        </Border>
+
+        <!-- zahlavi: zakazka, BC, vykres, provedeni (VFP VME19 txt F102 / F201 / F802 / F213) -->
+        <Border Grid.Row="1" Margin="0,0,0,5" Style="{StaticResource VkPanel}" Background="#EFECE4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,20,0">
+                    <TextBlock Text="{Binding Nadpis}" FontSize="16" FontWeight="Bold" Foreground="#5C4632" />
+                    <TextBlock Text="{Binding Provedeni}" Foreground="DarkSlateBlue" FontWeight="SemiBold" />
+                </StackPanel>
+                <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Zakázka" Style="{StaticResource VkPopis}" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Zakazka}" Style="{StaticResource VkHodnota}" Margin="0,1,20,1" />
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Výkres" Style="{StaticResource VkPopis}" />
+                    <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding Vykres}" Style="{StaticResource VkHodnota}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="BČ" Style="{StaticResource VkPopis}" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Bc}" Style="{StaticResource VkHodnota}" Margin="0,1,20,1" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="Zákazník" Style="{StaticResource VkPopis}" />
+                    <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Zakaznik}" Style="{StaticResource VkHodnota}" TextTrimming="CharacterEllipsis" />
+                </Grid>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
+                    <Button Content=" Obnovit " Click="Obnovit_Click" ToolTip="Znovu načíst výkovek z databáze" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- nacrt vykovku (VFP _CANVASV 800 x 500) + udaje vykovku -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="Plocha" Grid.Column="0" Background="#DDD8CE" SizeChanged="Plocha_SizeChanged">
+                <Border Background="White" BorderBrush="#8A7E6A" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image x:Name="Obraz" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True" />
+                </Border>
+            </Border>
+
+            <Border Grid.Column="1" Margin="5,0,0,0" Style="{StaticResource VkPanel}" MinWidth="270">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Udaje}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,0,0,1">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Popis}" Style="{StaticResource VkPopis}" FontWeight="{Binding Vaha}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Hodnota}" Style="{StaticResource VkHodnota}" Foreground="{Binding Barva}"
+                                               TextWrapping="Wrap" MaxWidth="220" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- mrizka modulu (VFP grid tmw: radek = udaj, sloupec = modul) -->
+        <DataGrid x:Name="MrizkaModulu" Grid.Row="3" Margin="0,5,0,0" AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserSortColumns="False" CanUserReorderColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
+                  SelectionUnit="Cell" GridLinesVisibility="All" HorizontalGridLinesBrush="#D0C8B8" VerticalGridLinesBrush="#D0C8B8"
+                  MaxHeight="300" LoadingRow="MrizkaModulu_LoadingRow" />
+
+        <TextBlock Grid.Row="4" Margin="2,4,2,0" Text="{Binding Stav}" Foreground="Firebrick" TextWrapping="Wrap" />
+    </Grid>
+</jr:JisUserControl>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+
+    <RootNamespace>JISVYK</RootNamespace>
+    <AssemblyName>JISVYK</AssemblyName>
+    <StartupObject>JISVYK.StartClass</StartupObject>
+    <ApplicationIcon>jis01.ico</ApplicationIcon>
+
+    <!-- verze z version.txt v koreni repozitare (cesta od projektu - nezavisi na adresari, odkud se build spousti) -->
+    <JisVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\version.txt').Trim())</JisVersion>
+    <Version>$(JisVersion)</Version>
+    <AssemblyVersion>$(JisVersion).0</AssemblyVersion>
+    <FileVersion>$(JisVersion).0</FileVersion>
+    <InformationalVersion>$(JisVersion)</InformationalVersion>
+
+    <LangVersion>latest</LangVersion>
+    <Platforms>AnyCPU</Platforms>
+    <WarningLevel>4</WarningLevel>
+    <Deterministic>true</Deterministic>
+
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+
+    <!-- kvůli dotnet build -->
+    <GenerateManifests>false</GenerateManifests>
+    <SignManifests>false</SignManifests>
+
+    <!-- 32 bit jako JISNACRT - VFPOLEDB (citace klicu v DBF) je jen 32bitovy -->
+    <PlatformTarget>x86</PlatformTarget>
+    <Prefer32Bit>true</Prefer32Bit>
+
+    <!-- true ... vynechat knihovny JisResources pro sestavy a skripty (BoldReports/ReportViewer, Syncfusion, Roslyn, SqlServer.Types)
+         tisk vykovku (VFP VME19_PRINT) se resi v kroku 6 - zatim false -->
+    <JisBezSestav Condition="'$(JisBezSestav)' == ''">false</JisBezSestav>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Data.Linq" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Printing" />
+    <Reference Include="ReachFramework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\JisResources\JisResources.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="jis01.ico" />
+    <Resource Include="JIS_START.png" Condition="Exists('JIS_START.png')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="obj\**" />
+    <EmbeddedResource Remove="obj\**" />
+    <None Remove="obj\**" />
+    <Page Remove="obj\**" />
+  </ItemGroup>
+
+  <!-- uklid vystupu - v SDK projektu se cil s nazvem AfterBuild nespusti (prepise ho SDK), proto AfterTargets -->
+  <Target Name="JisUklidVystupu" AfterTargets="Build">
+    <!-- pdb knihoven jen v Release - pri ladeni je JisResources.pdb potreba -->
+    <ItemGroup Condition="'$(Configuration)' == 'Release'">
+      <FilesToDelete Include="$(TargetDir)*.pdb" Exclude="$(TargetDir)$(TargetName).pdb" />
+      <FilesToDelete Include="$(TargetDir)*.xml" />
+      <FilesToDelete Include="$(TargetDir)*.config" Exclude="$(TargetDir)$(TargetFileName).config" />
+    </ItemGroup>
+
+    <!-- vynechane knihovny (JisBezSestav)
+         Syncfusion.Licensing a Bold.Licensing musi zustat - JisResources pri startu (ProjectBasic) registruje licence -->
+    <ItemGroup Condition="'$(JisBezSestav)' == 'true'">
+      <FilesToDelete Include="$(TargetDir)Syncfusion.*.dll;$(TargetDir)Bold*.dll" Exclude="$(TargetDir)Syncfusion.Licensing.dll;$(TargetDir)Bold.Licensing.dll" />
+      <FilesToDelete Include="$(TargetDir)Microsoft.ReportViewer.*.dll" />
+      <FilesToDelete Include="$(TargetDir)Microsoft.CodeAnalysis*.dll;$(TargetDir)*\Microsoft.CodeAnalysis*.resources.dll" />
+      <FilesToDelete Include="$(TargetDir)Microsoft.SqlServer.Types.dll;$(TargetDir)SqlServerSpatial*.dll" />
+    </ItemGroup>
+
+    <Delete Files="@(FilesToDelete)" />
+
+    <!-- jazykove soubory knihoven pouze ceske (prichazeji pres JisResources, SatelliteResourceLanguages na ne nepusobi)
+         JISVYK bezi pouze jako x86 - nativni knihovny pro x64 a arm64 nejsou potreba -->
+    <ItemGroup>
+      <DirsToDelete Include="$([System.IO.Directory]::GetDirectories('$(TargetDir)'))" Exclude="$(TargetDir)cs;$(TargetDir)x86" />
+      <DirsToDelete Include="$(TargetDir)x86" Condition="'$(JisBezSestav)' == 'true'" />
+    </ItemGroup>
+    <RemoveDir Directories="@(DirsToDelete)" />
+  </Target>
+
+</Project>
