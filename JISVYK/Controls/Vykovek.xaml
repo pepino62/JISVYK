@@ -124,12 +124,74 @@
             </Grid.ColumnDefinitions>
             <Border x:Name="Plocha" Grid.Column="0" Background="#DDD8CE" SizeChanged="Plocha_SizeChanged">
                 <Border Background="White" BorderBrush="#8A7E6A" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Image x:Name="Obraz" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True" />
+                    <StackPanel>
+                        <Image x:Name="Obraz" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True" />
+                        <!-- rezim zabiracky: delky modulu a useky zadavane zabiracky + seznam uzavrenych (VFP VME19_CNT009 / CNT010), souradnice nacrtu 800 px -->
+                        <Canvas x:Name="PasZabiracek" Width="800" Height="0" Visibility="Collapsed" Background="White" ClipToBounds="True">
+                            <Canvas.LayoutTransform>
+                                <ScaleTransform x:Name="MeritkoPasu" ScaleX="1" ScaleY="1" />
+                            </Canvas.LayoutTransform>
+                        </Canvas>
+                    </StackPanel>
                 </Border>
             </Border>
 
             <Border Grid.Column="1" Margin="5,0,0,0" Style="{StaticResource VkPanel}" Width="300">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid>
+                <!-- panel zabiracky (VFP VME19_CNT009 + menu VME19_03) -->
+                <StackPanel x:Name="PanelZabiracek" Visibility="Collapsed">
+                    <TextBlock Text="Zabíračky" FontWeight="Bold" FontSize="14" Foreground="#5C4632" Margin="0,2,0,6" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="číslo" Style="{StaticResource VkPopis}" />
+                        <ComboBox x:Name="CboZabiracka" Grid.Row="0" Grid.Column="1" Height="22" Margin="0,1,0,1" DisplayMemberPath="Text"
+                                  SelectionChanged="Zabiracka_Changed" ToolTip="Zabíračka - uzavřené se zobrazí, poslední řádek = zadávaná (nová) zabíračka" />
+                        <TextBlock Grid.Row="1" Text="průřez" Style="{StaticResource VkPopis}" />
+                        <ComboBox x:Name="CboPrurez" Grid.Row="1" Grid.Column="1" Width="110" HorizontalAlignment="Left" Style="{StaticResource VkCombo}"
+                                  SelectionChanged="Prurez_Changed" />
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                            <TextBlock x:Name="LblZabA" Text="D:" Style="{StaticResource VkPopis}" FontFamily="Courier New" />
+                            <TextBox x:Name="TxtZabA" Style="{StaticResource VkCislo}" Foreground="Blue" LostFocus="ZabRozmer_LostFocus" KeyDown="ZabRozmer_KeyDown" />
+                            <TextBlock x:Name="LblZabB" Text="  xB:" Style="{StaticResource VkPopis}" FontFamily="Courier New" />
+                            <TextBox x:Name="TxtZabB" Style="{StaticResource VkCislo}" Foreground="Blue" LostFocus="ZabRozmer_LostFocus" KeyDown="ZabRozmer_KeyDown" />
+                        </StackPanel>
+                    </Grid>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button x:Name="BtnZabVypocet" Style="{StaticResource VkTlacitko}" Margin="0,0,3,3" Content="výpočet délek" Click="ZabVypocet_Click"
+                                ToolTip="Výpočet zabíracích délek modulů pro zadaný průřez" />
+                        <Button x:Name="BtnZabUzavrit" Style="{StaticResource VkTlacitko}" Margin="0,0,3,3" Content="uložit tuto zabíračku" Click="ZabUzavrit_Click"
+                                ToolTip="Uzavře zabíračku (přidá ji do seznamu) a založí novou; do databáze se zapíše s výkovkem nebo „uložit zabíračky“" />
+                        <Button x:Name="BtnZabSmazat" Style="{StaticResource VkTlacitko}" Margin="0,0,3,3" Content="vymazat tuto zabíračku" Click="ZabSmazat_Click" />
+                        <Button x:Name="BtnZabNova" Style="{StaticResource VkTlacitko}" Margin="0,0,3,3" Content="nová zabíračka" Click="ZabNova_Click"
+                                ToolTip="Přejít na zadávání nové zabíračky" />
+                    </WrapPanel>
+                    <TextBlock TextWrapping="Wrap" Foreground="DimGray" Margin="0,8,0,0" FontSize="11">
+                        <Run Text="Klik na délku modulu pod náčrtem:" FontWeight="SemiBold" /><LineBreak />
+                        <Run Text="• levé tlačítko = spojit se sousedními" /><LineBreak />
+                        <Run Text="• Shift + levé = začátek nové spojené skupiny" /><LineBreak />
+                        <Run Text="• pravé tlačítko = vyřadit modul" /><LineBreak />
+                        <Run Text="• stejný klik znovu = zrušit" /><LineBreak />
+                        <Run Text="• dvojklik = ručně upravit délku" /><LineBreak />
+                        <Run Text="Klik na zabíračku v seznamu = zobrazit ji." />
+                    </TextBlock>
+                    <Border Height="1" Margin="0,10,0,6" Background="#B9B09E" />
+                    <WrapPanel>
+                        <Button x:Name="BtnZabUlozitDb" Style="{StaticResource VkTlacitko}" Margin="0,0,3,3" Content="uložit zabíračky" FontWeight="Bold" Click="ZabUlozitDb_Click"
+                                ToolTip="Uloží uzavřené zabíračky k uloženému provedení (VFP menu Uložit zabíračky)" />
+                        <Button x:Name="BtnZabZnovu" Style="{StaticResource VkTlacitko}" Margin="0,0,3,3" Content="znovu načíst" Click="ZabZnovu_Click"
+                                ToolTip="Znovu načte uložené zabíračky (zahodí neuložené změny zabíraček)" />
+                        <Button x:Name="BtnZabSmazatVse" Style="{StaticResource VkTlacitko}" Margin="0,0,3,3" Content="vymazat všechny" Click="ZabSmazatVse_Click" />
+                    </WrapPanel>
+                </StackPanel>
+                <ScrollViewer x:Name="PanelUdajuScroll" VerticalScrollBarVisibility="Auto">
                     <Grid x:Name="PanelUdaju">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="92"/>
@@ -239,12 +301,16 @@
                         <TextBlock x:Name="TxtModuly" Grid.Row="15" Grid.ColumnSpan="2" Style="{StaticResource VkPopis}" Margin="0,6,0,0" />
                     </Grid>
                 </ScrollViewer>
+                </Grid>
             </Border>
         </Grid>
 
         <!-- lista modulu (VFP VME19_CNT002, VME19_CNT006) -->
         <Border Grid.Row="3" Margin="0,5,0,0" Padding="4,3" Background="#F4F2EC" BorderBrush="#B9B09E" BorderThickness="1">
-            <WrapPanel>
+            <WrapPanel x:Name="Lista">
+                <ToggleButton x:Name="BtnZabiracky" Height="26" MinWidth="26" Margin="0,0,3,0" Padding="6,0" Content="zabíračky" Checked="Zabiracky_Click" Unchecked="Zabiracky_Click"
+                              ToolTip="Režim zabíračky / režim výpočtu výkovku (vyžaduje typ výkovku a normu)" />
+                <Border x:Name="SepZabiracky" Width="1" Margin="6,2" Background="#B9B09E" />
                 <Button x:Name="BtnNakVlevo" Style="{StaticResource VkTlacitko}" Click="NakovekVlevo_Click" Content="◄ nákovek"
                         ToolTip="Přidat nákovek vlevo / nahoře" />
                 <Button x:Name="BtnPridat" Style="{StaticResource VkTlacitko}" Click="Pridat_Click" Content="+ modul"
@@ -275,7 +341,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <TextBlock Text="Dvojklik na buňku = oprava hodnoty" Foreground="DimGray" VerticalAlignment="Center" Margin="12,0,0,0" />
+                <TextBlock x:Name="TxtNapovedaMrizky" Text="Dvojklik na buňku = oprava hodnoty" Foreground="DimGray" VerticalAlignment="Center" Margin="12,0,0,0" />
             </WrapPanel>
         </Border>
 

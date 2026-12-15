@@ -29,6 +29,24 @@ namespace JISVYK.VykovekUtility
         public string FTyp { get; set; } = "";
         public int FA { get; set; }
         public int FB { get; set; }
+        /// <summary> stav: 1 zadavana (neuzavrena), 2 uzavrena / ulozena (VFP tmz1.fstav) - ukladaji se jen uzavrene </summary>
+        public string FStav { get; set; } = "2";
+        public bool Uzavrena => FStav == "2";
+
+        /// <summary> popis zabiracky jako VFP VME19_ZAB_07 ('01- D:250', '01- A:255 xB:130', '01- 8Hr:300') </summary>
+        public string Popis
+        {
+            get
+            {
+                switch (FTyp)
+                {
+                    case "D": return $"{Fz1}- D:{FA}";
+                    case "Q": return $"{Fz1}- A:{FA} xB:{FB}";
+                    case "H": return $"{Fz1}- 8Hr:{FA}";
+                    default: return $"{Fz1}-";
+                }
+            }
+        }
     }
 
     /// <summary> modul zabiracky - VFP cursor tmz2 (DDN) </summary>
@@ -206,25 +224,46 @@ namespace JISVYK.VykovekUtility
         /// VFP VME19_ZAB_15 '1' - srovnani zabiracek s moduly: 3 = ulozit i zabiracky, 2 = ulozit bez zabiracek, 0 / 1 = neukladat
         /// <br>VFP xNabidka(' Neukládat výkovek ; Uložit,ale bez zabiraček ') - zde dotaz Ano = bez zabiracek</br>
         /// </summary>
-        int KontrolaZabiracek()
+        int KontrolaZabiracek() => KontrolaZabiracek( zUlozeniVykovku: true );
+
+        /// <summary>
+        /// VFP VME19_ZAB_15: zUlozeniVykovku = '1' (dotaz ulozit bez zabiracek), jinak '2' (ulozeni jen zabiracek - nesoulad = nelze ulozit)
+        /// <br>C#: srovnavaji se jen uzavrene zabiracky (ukladaji se jen ty; VFP bral i moduly prave zadavane zabiracky)</br>
+        /// </summary>
+        int KontrolaZabiracek(bool zUlozeniVykovku)
         {
-            if (ZabirackyModuly.Count > 0)
+            var uz = ModulyUzavrenychZabiracek().ToList();
+            if (uz.Count > 0)
             {
                 var vse = new HashSet<string>( Moduly.Select( m => m.FKey ) );
-                bool nesouhlasi = ZabirackyModuly.Any( z => !vse.Contains( z.FKey ) );
+                bool nesouhlasi = uz.Any( z => !vse.Contains( z.FKey ) );
                 if (!nesouhlasi)
                 {
-                    var vZab = new HashSet<string>( ZabirackyModuly.Select( z => z.FKey ) );
+                    var vZab = new HashSet<string>( uz.Select( z => z.FKey ) );
                     nesouhlasi = Moduly.Any( m => m.FTypNak != "K" && !vZab.Contains( m.FKey ) );     // kovane vzorky se nesrovnavaji
                 }
                 if (nesouhlasi)
+                {
+                    if (!zUlozeniVykovku)
+                    {
+                        Zprava( "Počet modulů ve výkovku neodpovídá počtu modulů v zabíračce.\n\nNelze uložit !" );
+                        return 0;
+                    }
                     return Otazka( "Počet modulů ve výkovku neodpovídá počtu modulů v zabíračce.\n\nUložit výkovek bez zabíraček ?\n(Ne = výkovek neukládat)" ) ? 2 : 1;
+                }
                 return 3;
             }
             if ((Tmx.FDF01 == "01" || Tmx.FDF01 == "02") && !(Tmx.FDE01 == " 1" || Tmx.FDE01 == " 2" || Tmx.FDE01 == " 9"))
                 if (!Otazka( "Výkovek nemá zabíračky\n\nPokračovat v uložení ?" ))
                     return 0;
             return 3;
+        }
+
+        /// <summary> moduly uzavrenych zabiracek (ukladaji se) </summary>
+        IEnumerable<ZabirackaModul> ModulyUzavrenychZabiracek()
+        {
+            var uz = new HashSet<string>( Zabiracky.Where( z => z.Uzavrena ).Select( z => z.Fz0 ) );
+            return ZabirackyModuly.Where( z => uz.Contains( z.Fz0 ) );
         }
 
         /// <summary> prikaz SQL; chyba (-1, hlaseni uz zobrazila SpravaDat) = vyjimka a navrat transakce </summary>
@@ -268,13 +307,16 @@ namespace JISVYK.VykovekUtility
                     // jako nove provedeni - nove klice modulu a zabiracek
                     foreach (Modul m in poradi)
                         noveKlice[ m.FKey ] = KliceDbf.GenKey( "FDK02" );
-                    foreach (Zabiracka z in Zabiracky.OrderBy( z => z.Fz1, StringComparer.Ordinal ))
+                    foreach (Zabiracka z in Zabiracky.Where( z => z.Uzavrena ).OrderBy( z => z.Fz1, StringComparer.Ordinal ))
                         noveZab[ z.Fz0 ] = KliceDbf.GenKey( "FDM01" );
                 }
             }
             // C#: moduly pridane v editaci maji docasny klic (VFP generoval klic uz pri pridani)
             foreach (Modul m in poradi.Where( m => JeNovyKlic( m.FKey ) && !noveKlice.ContainsKey( m.FKey ) ))
                 noveKlice[ m.FKey ] = KliceDbf.GenKey( "FDK02" );
+            // C#: nove zabiracky maji docasny klic (VFP generoval FDM01 uz pri zalozeni zabiracky)
+            if (nSave == 3)
+                KliceNovychZabiracek( noveZab );
 
             var parA = new Dictionary<string, object> { { "fda01", fda01 } };
             // ulozeny stav DDK / DDL (VFP _ddk ORDER BY fdk01, _ddl bez razeni)
@@ -457,7 +499,7 @@ namespace JISVYK.VykovekUtility
             string Zab(string fz0) => noveZab.TryGetValue( fz0, out string k ) ? k : fz0;
             Prikaz( "UPDATE ddm SET f0 = '1' WHERE ddm.fda01 = CAST(@fda01 AS char(5))", parA );
             int ni = 0;
-            foreach (Zabiracka z in Zabiracky.OrderBy( z => z.Fz1, StringComparer.Ordinal ))
+            foreach (Zabiracka z in Zabiracky.Where( z => z.Uzavrena ).OrderBy( z => z.Fz1, StringComparer.Ordinal ))
             {
                 ni++;
                 Prikaz( @"INSERT INTO ddm (fda01, fdm01, fdm02, fdm03, fdm04, fdm05, fdm10, fdm11) VALUES (@fda01, @fdm01, @fdm02, @fdm03, @fdm04, @fdm05, @fdm10, @fdm11)",
@@ -465,7 +507,7 @@ namespace JISVYK.VykovekUtility
             }
             Prikaz( "UPDATE dda SET fda08 = @ni WHERE dda.fda01 = CAST(@fda01 AS char(5))", new { ni, fda01 } );
             Prikaz( "UPDATE ddn SET f0 = '1' WHERE ddn.fda01 = CAST(@fda01 AS char(5))", parA );
-            foreach (ZabirackaModul z in ZabirackyModuly.OrderBy( z => z.Fz1 + z.Fz2, StringComparer.Ordinal ))
+            foreach (ZabirackaModul z in ModulyUzavrenychZabiracek().OrderBy( z => z.Fz1 + z.Fz2, StringComparer.Ordinal ))
                 Prikaz( "INSERT INTO ddn (fda01, fdm01, fdn01, fdn02, fdn03, fdn04, fdk02) VALUES (@fda01, @fdm01, @fdn01, @fdn02, @fdn03, @fdn04, @fdk02)",
                     new
                     {

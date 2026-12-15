@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace JISVYK.Controls
 {
@@ -90,8 +91,14 @@ namespace JISVYK.Controls
         /// <summary> po nacteni / zmene: panel udaju, mrizka modulu, nacrt, tlacitka </summary>
         internal void Zobrazit()
         {
+            var v = pageBase.Data;
+            if (pageBase.RezimZabiracek && v == null)
+                pageBase.RezimZabiracek = false;
+            if (pageBase.RezimZabiracek && v.AktualniZabiracka == null)
+                v.NovaZabiracka();
             NaplnPanel();
             NaplnMrizku();
+            NaplnZabiracky();
             posledniZvetseni = 0;
             Prekreslit();
             Tlacitka();
@@ -175,6 +182,18 @@ namespace JISVYK.Controls
             BtnVypocet.IsEnabled = je && v.LzeVypocet;
             BtnSmazatVse.IsEnabled = je && v.Moduly.Count > 0;
             BtnUlozit.IsEnabled = je && v.Hlavicka.F224.Length > 0;
+
+            // rezim zabiracky (VFP tmq.frezzab): skryje moduly, udaje a mrizku (VFP CNT002, CNT003, CNT006, GRD001)
+            bool rezim = pageBase.RezimZabiracek;
+            BtnZabiracky.IsChecked = rezim;
+            BtnZabiracky.IsEnabled = je && (rezim || v.LzeZabiracky);
+            foreach (UIElement c in Lista.Children)
+                if (c != BtnZabiracky)
+                    c.Visibility = rezim ? Visibility.Collapsed : Visibility.Visible;
+            MrizkaModulu.Visibility = rezim ? Visibility.Collapsed : Visibility.Visible;
+            PanelUdajuScroll.Visibility = rezim ? Visibility.Collapsed : Visibility.Visible;
+            PanelZabiracek.Visibility = rezim ? Visibility.Visible : Visibility.Collapsed;
+            PasZabiracek.Visibility = rezim ? Visibility.Visible : Visibility.Collapsed;
             pageBase.ObnovitStav();
         }
 
@@ -275,18 +294,18 @@ namespace JISVYK.Controls
                 return;
             }
             const double sirka = 800, vyska = 500;
+            double pas = pageBase.RezimZabiracek ? PasZabiracek.Height : 0;      // pas zabiracky pod nacrtem (stejne meritko)
             double dpi = VisualTreeHelper.GetDpi( this ).DpiScaleX;
             double w = Math.Max( 100, Plocha.ActualWidth - 10 ), h = Math.Max( 60, Plocha.ActualHeight - 10 );
-            double zvetseni = Math.Min( w / sirka, h / vyska );
-            zvetseni = Math.Max( 1.0, Math.Round( zvetseni * dpi * 4 ) / 4 );     // kroky po 0.25 - pri malych zmenach okna se znovu nekresli
+            double meritko = Math.Min( w / sirka, h / (vyska + pas) );
+            Obraz.Width = sirka * meritko;
+            Obraz.Height = vyska * meritko;
+            MeritkoPasu.ScaleX = MeritkoPasu.ScaleY = meritko;
+            double zvetseni = Math.Max( 1.0, Math.Round( meritko * dpi * 4 ) / 4 );     // kroky po 0.25 - pri malych zmenach okna se znovu nekresli
             if (Obraz.Source != null && Math.Abs( zvetseni - posledniZvetseni ) < 0.01)
                 return;
             posledniZvetseni = zvetseni;
-
             Obraz.Source = pageBase.VykresliNacrt( zvetseni );
-            double meritko = Math.Min( w / sirka, h / vyska );
-            Obraz.Width = sirka * meritko;
-            Obraz.Height = vyska * meritko;
         }
         double posledniZvetseni;
 
@@ -546,6 +565,422 @@ namespace JISVYK.Controls
 
         #endregion
 
+        #region <<< Zabiracky (VFP VME19_ZAB_00 .. ZAB_14, menu VME19_03) >>>
+
+        /// <summary> polozka comba cislo zabiracky (VFP VME19_CBO011) </summary>
+        sealed class ZabPolozka
+        {
+            public Zabiracka Zab { get; set; }
+            public string Text { get; set; }
+            public override string ToString() => Text;
+        }
+
+        // rozmery pasu zabiracky v souradnicich nacrtu (VFP CNT009: delky modulu top 65, useky top 90; CNT010 radek 60)
+        const double PasModulyY = 4, PasModulyV = 22, PasUsekY = 30, PasZadaniV = 62, PasRadekV = 44;
+
+        static readonly Brush ZabBarvaSpojit = new SolidColorBrush( Color.FromRgb( 255, 224, 224 ) );
+        static readonly Brush ZabBarvaVyrazen = new SolidColorBrush( Color.FromRgb( 232, 232, 232 ) );
+        static readonly Brush ZabBarvaAktualni = new SolidColorBrush( Color.FromRgb( 255, 248, 214 ) );
+
+        /// <summary> VFP VME19_ZAB_00 - prepinani vykovek / zabiracky </summary>
+        private void Zabiracky_Click(object sender, RoutedEventArgs e)
+        {
+            var v = pageBase.Data;
+            bool rezim = v != null && BtnZabiracky.IsChecked == true;
+            if (rezim == pageBase.RezimZabiracek)
+                return;         // nastaveni z Tlacitka()
+            pageBase.RezimZabiracek = rezim;
+            if (pageBase.RezimZabiracek && v.AktualniZabiracka == null)
+                v.NovaZabiracka();
+            ObnovitZabiracky();
+        }
+
+        /// <summary> po zmene zabiracky: barvy modulu v nacrtu (VFP ZAB_14), panel, pas </summary>
+        void ObnovitZabiracky()
+        {
+            pageBase.PripravNacrt();
+            Zobrazit();
+        }
+
+        /// <summary> panel zabiracky (VFP VME19_CNT009) a pas pod nacrtem </summary>
+        void NaplnZabiracky()
+        {
+            var v = pageBase.Data;
+            if (!pageBase.RezimZabiracek || v == null)
+            {
+                PasZabiracek.Children.Clear();
+                PasZabiracek.Height = 0;
+                return;
+            }
+            Zabiracka akt = v.AktualniZabiracka;
+            plnim = true;
+            try
+            {
+                var polozky = v.Zabiracky.OrderBy( z => z.Fz1, StringComparer.Ordinal )
+                                .Select( z => new ZabPolozka { Zab = z, Text = z.Uzavrena ? z.Popis : $"{z.Fz1}  (nová)" } ).ToList();
+                CboZabiracka.ItemsSource = polozky;
+                CboZabiracka.SelectedItem = polozky.FirstOrDefault( p => p.Zab == akt );
+                CboPrurez.ItemsSource = VykovekUtility.Vykovek.ZabirackyPrurezy();
+                CboPrurez.SelectedValue = akt?.FTyp ?? "";
+                bool q = akt?.FTyp == "Q";
+                LblZabA.Text = q ? "A:" : "D:";
+                LblZabA.Visibility = TxtZabA.Visibility = akt != null && "DQH".Contains( akt.FTyp ) && akt.FTyp.Length == 1 ? Visibility.Visible : Visibility.Collapsed;
+                LblZabB.Visibility = TxtZabB.Visibility = q ? Visibility.Visible : Visibility.Collapsed;
+                TxtZabA.Text = akt == null || akt.FA == 0 ? "" : akt.FA.ToString();
+                TxtZabB.Text = akt == null || akt.FB == 0 ? "" : akt.FB.ToString();
+                int useku = akt == null ? 0 : v.UsekyZabiracky( akt ).Count;
+                BtnZabVypocet.IsEnabled = akt != null && akt.FA > 0;
+                BtnZabUzavrit.IsEnabled = useku > 0;
+                BtnZabUzavrit.Content = akt != null && akt.Uzavrena ? "uložit změny zabíračky" : "uložit tuto zabíračku";
+                BtnZabSmazat.IsEnabled = akt != null && (akt.Uzavrena || useku > 0);
+                BtnZabNova.IsEnabled = akt != null && akt.Uzavrena;
+                BtnZabUlozitDb.IsEnabled = v.LzeUlozitZabiracky;
+                BtnZabSmazatVse.IsEnabled = v.Zabiracky.Any( z => z.Uzavrena ) || useku > 0;
+            }
+            finally
+            {
+                plnim = false;
+            }
+            KresliPas();
+        }
+
+        /// <summary>
+        /// pas pod nacrtem: delky modulu aktualni zabiracky (klikaci, VFP T2_), useky (VFP T3_ - kota s delkou)
+        /// a seznam uzavrenych zabiracek (VFP ZAB_07, CNT010)
+        /// </summary>
+        void KresliPas()
+        {
+            var v = pageBase.Data;
+            PasZabiracek.Children.Clear();
+            Zabiracka akt = v.AktualniZabiracka;
+            var uzavrene = v.UzavreneZabiracky;
+            PasZabiracek.Height = PasZadaniV + (uzavrene.Count > 0 ? 6 + uzavrene.Count * PasRadekV : 0);
+
+            // --- zadavana / zobrazena zabiracka ---
+            var polohy = v.PolohyModulu( akt );
+            if (polohy.Count == 0)
+            {
+                PasText( akt == null ? "" : "Zvolte průřez a rozměr zabíračky, pak „výpočet délek“.", 10, PasModulyY + 2, Brushes.DimGray, false );
+            }
+            else
+            {
+                var ozn = v.Moduly.GroupBy( m => m.FKey ).ToDictionary( g => g.Key, g => (g.First().FOzn ?? "").Trim() );
+                foreach (var p in polohy)
+                {
+                    var zm = p.Modul;
+                    string fvyb = zm.FVyb;
+                    var box = new Border
+                    {
+                        Width = Math.Max( 4, p.FWidth - 2 ),
+                        Height = PasModulyV,
+                        BorderBrush = fvyb == "2" ? Brushes.Gray : Brushes.Firebrick,
+                        BorderThickness = new Thickness( fvyb == "3" ? 4 : 1, 1, 1, 1 ),
+                        Background = fvyb == "1" || fvyb == "3" ? ZabBarvaSpojit : fvyb == "2" ? ZabBarvaVyrazen : Brushes.White,
+                        Cursor = Cursors.Hand,
+                        Tag = zm.FKey,
+                        ToolTip = $"{(ozn.TryGetValue( zm.FKey, out string o ) ? o : "")}  zabírací délka {zm.FDelka} mm, hmotnost {zm.FHmot} kg\n"
+                                + (fvyb == "1" ? "spojen se sousedním" : fvyb == "3" ? "začátek nové spojené skupiny" : fvyb == "2" ? "vyřazen" : "samostatný")
+                                + "\nklik = spojit, Shift+klik = nová skupina, pravé tlačítko = vyřadit, dvojklik = upravit délku",
+                        Child = new TextBlock
+                        {
+                            Text = zm.FDelka.ToString(),
+                            FontWeight = FontWeights.Bold,
+                            FontFamily = new FontFamily( "Courier New" ),
+                            Foreground = fvyb == "2" ? Brushes.Gray : Brushes.Blue,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            TextDecorations = fvyb == "2" ? TextDecorations.Strikethrough : null
+                        }
+                    };
+                    box.MouseLeftButtonDown += ModulZabiracky_Click;
+                    box.MouseRightButtonUp += ModulZabiracky_Click;
+                    Canvas.SetLeft( box, p.FLeft + 1 );
+                    Canvas.SetTop( box, PasModulyY );
+                    PasZabiracek.Children.Add( box );
+                }
+                foreach (ZabirackaUsek u in v.UsekyZabiracky( akt ))
+                    PasKota( u, PasUsekY, Brushes.Firebrick );
+            }
+
+            // --- uzavrene zabiracky (VFP ZAB_07) ---
+            if (uzavrene.Count == 0)
+                return;
+            double y = PasZadaniV;
+            PasZabiracek.Children.Add( new Rectangle { Width = 800, Height = 1, Fill = Brushes.Silver } );
+            Canvas.SetTop( PasZabiracek.Children[ PasZabiracek.Children.Count - 1 ], y + 2 );
+            y += 6;
+            foreach (Zabiracka z in uzavrene)
+            {
+                var radek = new Border
+                {
+                    Width = 800,
+                    Height = PasRadekV - 2,
+                    Background = z == akt ? ZabBarvaAktualni : Brushes.Transparent,
+                    Cursor = Cursors.Hand,
+                    Tag = z,
+                    ToolTip = "Zobrazit zabíračku"
+                };
+                radek.MouseLeftButtonUp += ZabirackaSeznam_Click;
+                Canvas.SetTop( radek, y );
+                PasZabiracek.Children.Add( radek );
+                PasText( z.Popis, 5, y + 1, Brushes.DarkSlateBlue, true, false );
+                foreach (ZabirackaUsek u in v.UsekyZabiracky( z ))
+                    PasKota( u, y + 16, Brushes.Black );
+                y += PasRadekV;
+            }
+        }
+
+        TextBlock PasText(string text, double x, double y, Brush barva, bool tucne, bool hitTest = true)
+        {
+            var t = new TextBlock { Text = text, Foreground = barva, FontWeight = tucne ? FontWeights.Bold : FontWeights.Normal, IsHitTestVisible = hitTest };
+            Canvas.SetLeft( t, x );
+            Canvas.SetTop( t, y );
+            PasZabiracek.Children.Add( t );
+            return t;
+        }
+
+        /// <summary> kota useku: svisle cary na krajich, vodorovna cara se sipkami, delka nad carou (VFP txtVkota1, linVKota1/2, imgVsipka) </summary>
+        void PasKota(ZabirackaUsek u, double y, Brush barva)
+        {
+            double x1 = u.FLeft, x2 = u.FLeft + u.FWidth, yc = y + 16;
+            void Cara(double ax, double ay, double bx, double by)
+                => PasZabiracek.Children.Add( new Line { X1 = ax, Y1 = ay, X2 = bx, Y2 = by, Stroke = barva, StrokeThickness = 1, IsHitTestVisible = false } );
+            Cara( x1, y + 4, x1, y + 22 );
+            Cara( x2, y + 4, x2, y + 22 );
+            Cara( x1, yc, x2, yc );
+            if (u.FWidth >= 14)
+            {
+                PasZabiracek.Children.Add( new Polygon { Points = new PointCollection { new Point( x1, yc ), new Point( x1 + 7, yc - 3 ), new Point( x1 + 7, yc + 3 ) }, Fill = barva, IsHitTestVisible = false } );
+                PasZabiracek.Children.Add( new Polygon { Points = new PointCollection { new Point( x2, yc ), new Point( x2 - 7, yc - 3 ), new Point( x2 - 7, yc + 3 ) }, Fill = barva, IsHitTestVisible = false } );
+            }
+            var t = new TextBlock { Text = u.FDelka.ToString(), Foreground = barva, FontWeight = FontWeights.Bold, IsHitTestVisible = false };
+            t.Measure( new Size( double.PositiveInfinity, double.PositiveInfinity ) );
+            Canvas.SetLeft( t, x1 + (u.FWidth - t.DesiredSize.Width) / 2 );
+            Canvas.SetTop( t, yc - t.DesiredSize.Height );
+            var pozadi = new Rectangle { Width = t.DesiredSize.Width + 4, Height = t.DesiredSize.Height - 2, Fill = PasZabiracek.Background, IsHitTestVisible = false };
+            Canvas.SetLeft( pozadi, x1 + (u.FWidth - t.DesiredSize.Width) / 2 - 2 );
+            Canvas.SetTop( pozadi, yc - t.DesiredSize.Height + 1 );
+            PasZabiracek.Children.Add( pozadi );
+            PasZabiracek.Children.Add( t );
+        }
+
+        /// <summary> stav modulu pred poslednim klikem (dvojklik prvni klik vrati) </summary>
+        string vybPredKlikem;
+
+        /// <summary>
+        /// VFP txtVkota -> VME19_ZAB_04 + ZAB_14: klik na delku modulu; dvojklik = rucni uprava delky (VFP editovatelne pole)
+        /// <br>ClickCount pocita WPF podle casu a polohy, ne podle prvku - plati i po prekresleni pasu prvnim klikem</br>
+        /// </summary>
+        private void ModulZabiracky_Click(object sender, MouseButtonEventArgs e)
+        {
+            var v = pageBase.Data;
+            if (!(sender is FrameworkElement f) || !(f.Tag is string fkey) || v == null)
+                return;
+            e.Handled = true;
+            if (e.ChangedButton == MouseButton.Left && e.ClickCount >= 2)
+            {
+                v.NastavVybModuluZabiracky( fkey, vybPredKlikem );
+                ObnovitZabiracky();
+                UpravitDelkuModulu( fkey );
+                return;
+            }
+            vybPredKlikem = v.VybModuluZabiracky( fkey );
+            v.KlikNaModulZabiracky( fkey, e.ChangedButton == MouseButton.Right, (Keyboard.Modifiers & ModifierKeys.Shift) != 0 );
+            ObnovitZabiracky();
+        }
+
+        /// <summary> editacni pole pres delku modulu v pasu: Enter / opusteni = potvrdit, Esc = zrusit </summary>
+        void UpravitDelkuModulu(string fkey)
+        {
+            var box = PasZabiracek.Children.OfType<Border>().FirstOrDefault( b => b.Tag as string == fkey );
+            var v = pageBase.Data;
+            if (box == null || v == null)
+                return;
+            var tb = new TextBox
+            {
+                Text = (box.Child as TextBlock)?.Text ?? "",
+                Width = Math.Max( 40, box.Width ),
+                Height = PasModulyV,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                FontWeight = FontWeights.Bold,
+                FontFamily = new FontFamily( "Courier New" ),
+                Foreground = Brushes.Blue,
+                BorderBrush = Brushes.Blue,
+                BorderThickness = new Thickness( 2 )
+            };
+            Canvas.SetLeft( tb, Canvas.GetLeft( box ) + (box.Width - tb.Width) / 2 );
+            Canvas.SetTop( tb, PasModulyY );
+            bool hotovo = false;
+            void Konec(bool potvrdit)
+            {
+                if (hotovo)
+                    return;
+                hotovo = true;
+                if (potvrdit && int.TryParse( tb.Text.Trim(), out int n ))
+                    v.ZmenDelkuModuluZabiracky( fkey, n );
+                Dispatcher.BeginInvoke( new Action( ObnovitZabiracky ) );
+            }
+            tb.KeyDown += (s, a) =>
+            {
+                if (a.Key == Key.Enter || a.Key == Key.Escape)
+                {
+                    a.Handled = true;
+                    Konec( a.Key == Key.Enter );
+                }
+            };
+            tb.LostKeyboardFocus += (s, a) => Konec( true );
+            PasZabiracek.Children.Add( tb );
+            tb.Focus();
+            tb.SelectAll();
+        }
+
+        /// <summary> klik na zabiracku v seznamu = VFP combo cislo (ZAB_09) </summary>
+        private void ZabirackaSeznam_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (!(sender is FrameworkElement f) || !(f.Tag is Zabiracka z) || pageBase.Data == null)
+                return;
+            e.Handled = true;
+            PrevzitRozmery();
+            pageBase.Data.VyberZabiracku( z );
+            ObnovitZabiracky();
+        }
+
+        private void Zabiracka_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (plnim || pageBase.Data == null)
+                return;
+            pageBase.Data.VyberZabiracku( (CboZabiracka.SelectedItem as ZabPolozka)?.Zab );
+            ObnovitZabiracky();
+        }
+
+        /// <summary> VFP VME19_CBO001 fvalid = ZAB_06 '0' </summary>
+        private void Prurez_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (plnim || pageBase.Data == null)
+                return;
+            pageBase.Data.ZmenPrurez( CboPrurez.SelectedValue as string ?? "" );
+            ObnovitZabiracky();
+            TxtZabA.Focus();
+        }
+
+        /// <summary> rozmery z poli do aktualni zabiracky; vraci true = zmena </summary>
+        bool PrevzitRozmery()
+        {
+            var z = pageBase.Data?.AktualniZabiracka;
+            if (z == null)
+                return false;
+            int fa = Vfp.N( DialogPrvky.Hodnota( TxtZabA ) ), fb = z.FTyp == "Q" ? Vfp.N( DialogPrvky.Hodnota( TxtZabB ) ) : 0;
+            if (fa == z.FA && fb == z.FB)
+                return false;
+            pageBase.Data.ZmenRozmer( Math.Max( 0, fa ), Math.Max( 0, fb ) );
+            return true;
+        }
+
+        private void ZabRozmer_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (plnim || !PrevzitRozmery())
+                return;
+            NaplnZabiracky();
+            Tlacitka();
+        }
+
+        /// <summary> Enter v rozmeru: u A pri prurezu Q prejde na B, jinak vypocet delek </summary>
+        private void ZabRozmer_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter)
+                return;
+            e.Handled = true;
+            PrevzitRozmery();
+            if (sender == TxtZabA && TxtZabB.Visibility == Visibility.Visible && pageBase.Data?.AktualniZabiracka?.FB == 0)
+            {
+                NaplnZabiracky();
+                TxtZabB.Focus();
+                return;
+            }
+            ZabVypocet_Click( sender, e );
+        }
+
+        /// <summary> VFP VME19_ZAB_02 </summary>
+        private void ZabVypocet_Click(object sender, RoutedEventArgs e)
+        {
+            var v = pageBase.Data;
+            if (v == null)
+                return;
+            PrevzitRozmery();
+            if (!v.VypocetZabiracky())
+                pageBase.Stav = "Není zadán průřez zabíračky (typ a rozměr, u kvadrátu i B).";
+            else
+                pageBase.Stav = "";
+            ObnovitZabiracky();
+        }
+
+        /// <summary> VFP VME19_ZAB_10 </summary>
+        private void ZabUzavrit_Click(object sender, RoutedEventArgs e)
+        {
+            PrevzitRozmery();
+            if (pageBase.Data?.UzavritZabiracku() == true)
+                ObnovitZabiracky();
+        }
+
+        /// <summary> VFP VME19_ZAB_08 tmq.fz0 </summary>
+        private void ZabSmazat_Click(object sender, RoutedEventArgs e)
+        {
+            var v = pageBase.Data;
+            var z = v?.AktualniZabiracka;
+            if (z == null)
+                return;
+            if (z.Uzavrena && !Msg.YesNo( $"Vymazat zabíračku {z.Popis} ?", "Zabíračky" ))
+                return;
+            v.SmazZabiracku( z );
+            ObnovitZabiracky();
+        }
+
+        private void ZabNova_Click(object sender, RoutedEventArgs e)
+        {
+            pageBase.Data?.VyberZabiracku( null );
+            ObnovitZabiracky();
+        }
+
+        /// <summary> VFP VME19_03 #010 - vymazat vsechny zabiracky </summary>
+        private void ZabSmazatVse_Click(object sender, RoutedEventArgs e)
+        {
+            var v = pageBase.Data;
+            if (v == null || !Msg.YesNo( "Vymazat všechny zabíračky výkovku ?", "Zabíračky" ))
+                return;
+            v.SmazZabiracku( null );
+            ObnovitZabiracky();
+        }
+
+        /// <summary> VFP VME19_ZAB_13 - znovunacteni zabiracek </summary>
+        private void ZabZnovu_Click(object sender, RoutedEventArgs e)
+        {
+            var v = pageBase.Data;
+            if (v == null)
+                return;
+            using (new WaitCursor())
+                v.ZnovuNactiZabiracky();
+            ObnovitZabiracky();
+        }
+
+        /// <summary> VFP VME19_03 #020 - ulozit zabiracky (ZAB_11) </summary>
+        private void ZabUlozitDb_Click(object sender, RoutedEventArgs e)
+        {
+            var v = pageBase.Data;
+            if (v == null)
+                return;
+            PrevzitRozmery();
+            bool ok;
+            using (new WaitCursor())
+            using (new PrepocetKurzor())
+                ok = v.UlozJenZabiracky();
+            if (ok)
+                pageBase.Stav = $"Zabíračky uloženy k provedení {v.Hlavicka.F213} ({v.UzavreneZabiracky.Count}).";
+            ObnovitZabiracky();
+        }
+
+        #endregion
+
         #region <<< Editace bunky mrizky (VFP VME19_X_GET_WHEN / POST) >>>
 
         private void MrizkaModulu_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -739,6 +1174,8 @@ namespace JISVYK.Controls
         public List<RadekMrizky> Radky { get; private set; }
         /// <summary> klic modulu zvyrazneneho v nacrtu (VFP VME19_MODUL_HIGLIGHT, tmq.fclrhigh) </summary>
         public string ZvyraznenyKlic { get; set; } = "";
+        /// <summary> rezim zabiracky (VFP tmq.frezzab) </summary>
+        public bool RezimZabiracek { get; set; }
 
         // --- zahlavi ---
         string _Nadpis = "VÝKOVEK", _Provedeni = "", _Zakazka = "", _Bc = "", _Vykres = "", _Zakaznik = "", _Stav = "", _NeulozenoText = "";
@@ -855,6 +1292,7 @@ namespace JISVYK.Controls
         public void PripravNacrt()
         {
             prvky = null;
+            Data.ModulyNacrtu = new List<Modul>();
             if (Data.Moduly.Count == 0)
             {
                 if ((Data.Tmx.FModuly ?? "").Length == 0 && Data.Tmx.FDF05.Length > 0)
@@ -865,11 +1303,15 @@ namespace JISVYK.Controls
                 return;
             }
             List<Modul> kopie = Data.Moduly.Select( m => m.Kopie() ).ToList();
+            // rezim zabiracky: barvy modulu podle zabiracky (VFP VME19_ZAB_14), jinak zvyrazneni vybraneho modulu
+            Dictionary<string, int> barvy = RezimZabiracek ? Data.BarvyModuluZabiracky() : null;
             foreach (Modul m in kopie)
-                m.FColor = ZvyraznenyKlic.Length > 0 && m.FKey == ZvyraznenyKlic ? BarvaZvyrazneni : 0;
+                m.FColor = barvy != null ? (barvy.TryGetValue( m.FKey, out int b ) ? b : 0)
+                         : ZvyraznenyKlic.Length > 0 && m.FKey == ZvyraznenyKlic ? BarvaZvyrazneni : 0;
             prvky = generator.Vytvor( kopie, Data.CelkR );
             for (int i = 0; i < kopie.Count; i++)
                 Data.Moduly[ i ].FOzn = kopie[ i ].FOzn;
+            Data.ModulyNacrtu = kopie;      // VFP cursor moduly - poloha a kreslena delka modulu pro zabiracky
         }
 
         /// <summary> obrazek nacrtu 800 x 500 v zadanem zvetseni (VFP NCanvas.BeforeDraw) </summary>
