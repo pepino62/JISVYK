@@ -13,6 +13,45 @@ using System.Windows.Media.Imaging;
 
 namespace JISVYK.Controls
 {
+    /// <summary> VFP VME19_EXPORT INPUTBOX("Zadejte zvětšení:", "ZOOM", "1.4") </summary>
+    static class ZvetseniOkno
+    {
+        /// <summary> posledni volba zarovnani na rastr (v ramci spusteni programu) </summary>
+        static bool posledniRastr = true;
+
+        /// <summary> zvetseni nacrtu pro hrubovaci nacrt; null = zruseno; neplatne nebo vetsi nez 1.6 = 1.4 (jako VFP); rastr = zarovnat na rastr 20 </summary>
+        public static double? Zadej(Window vlastnik, double vychozi, out bool rastr)
+        {
+            var w = DialogPrvky.Okno( vlastnik, "Hrubovací náčrt" );
+            TextBox t = DialogPrvky.Cislo( vychozi, true, 60 );
+            var chk = new CheckBox
+            {
+                Content = "zarovnat na rastr hrubovny (20 bodů editoru)",
+                IsChecked = posledniRastr,
+                Margin = new Thickness( 0, 8, 0, 0 ),
+                ToolTip = "Jako VFP: body náčrtu se posunou na rastr - malé rozdíly rozměrů se mohou slít"
+            };
+            double? vysledek = null;
+            var obsah = new StackPanel { Margin = new Thickness( 15 ) };
+            obsah.Children.Add( DialogPrvky.Radek( DialogPrvky.Popis( "Zadejte zvětšení:" ), t,
+                                                   DialogPrvky.Popis( $"  (nejvýše {Kresleni.VykovekExport.ZvetseniMax.ToString( CultureInfo.CurrentCulture )})" ) ) );
+            obsah.Children.Add( chk );
+            obsah.Children.Add( DialogPrvky.Tlacitka( w, () =>
+            {
+                vysledek = Kresleni.VykovekExport.PlatneZvetseni( DialogPrvky.Hodnota( t ) );
+                return true;
+            }, "OK" ) );
+            w.Content = obsah;
+            w.Loaded += (s, e) => t.Focus();
+            bool ok = w.ShowDialog() == true;
+            if (ok)
+                posledniRastr = chk.IsChecked == true;
+            rastr = posledniRastr;
+            return ok ? vysledek : null;
+        }
+    }
+
+
     /// <summary> spolecne prvky dialogu vykovku </summary>
     static class DialogPrvky
     {

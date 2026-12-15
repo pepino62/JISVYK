@@ -38,6 +38,13 @@ namespace JISVYK.Kresleni
             return Vykresli( prvky, nacrt.PosunX, VejdeSe( prvky, nacrt.PosunY ), zvetseni );
         }
 
+        /// <summary> posun nacrtu jako pri kresleni na obrazovku (export do hrubovaciho nacrtu) </summary>
+        public (double x, double y) Posun(VykovekNacrt nacrt, IList<Prvek> prvky)
+        {
+            nacrt.PredKreslenim( prvky );
+            return (nacrt.PosunX, VejdeSe( prvky, nacrt.PosunY ));
+        }
+
         /// <summary>
         /// oprava proti VFP: posun Y pocita s plochou 540 bodu, obrazek ma ale vysku 500 - horni kota svisleho vykovku
         /// (napr. prumer nad modulem D1) se usekla. Pokud nacrt presahuje horni okraj, posune se dolu, pokud se tim

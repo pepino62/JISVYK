@@ -74,7 +74,7 @@ namespace JISVYK.Controls
         /// <summary> okno s odemcenym zamkem: nove parametry volani - nacte jiny vykovek do bezicIho okna </summary>
         internal void NacistZParametru()
         {
-            pageBase.F201 = pageBase.F224 = pageBase.FDA01 = pageBase.FDA01Z = "";
+            pageBase.F201 = pageBase.F224 = pageBase.FDA01 = pageBase.FDA01Z = pageBase.FHRUB = "";
             pageBase.ReadParameters();
             using (new WaitCursor())
                 pageBase.Nacist();
@@ -184,6 +184,8 @@ namespace JISVYK.Controls
             BtnUlozit.IsEnabled = je && v.Hlavicka.F224.Length > 0;
             BtnTisk.IsEnabled = je && v.Hlavicka.F224.Length > 0;
             BtnNacrtNakovku.IsEnabled = je && v.Hlavicka.F224.Length > 0;
+            // VFP menu VME19_03 160 "Pokračovat do hrubovacího náčrtu" - cond tmq.FHrub
+            BtnHrubNacrt.IsEnabled = je && v.Hlavicka.F224.Length > 0 && v.Moduly.Count > 0;
 
             // rezim zabiracky (VFP tmq.frezzab): skryje moduly, udaje a mrizku (VFP CNT002, CNT003, CNT006, GRD001)
             bool rezim = pageBase.RezimZabiracek;
@@ -191,7 +193,7 @@ namespace JISVYK.Controls
             BtnZabiracky.IsEnabled = je && (rezim || v.LzeZabiracky);
             foreach (UIElement c in Lista.Children)
                 if (c != BtnZabiracky)
-                    c.Visibility = rezim ? Visibility.Collapsed : Visibility.Visible;
+                    c.Visibility = rezim || (c == BtnHrubNacrt && !pageBase.Hrubovaci) ? Visibility.Collapsed : Visibility.Visible;
             MrizkaModulu.Visibility = rezim ? Visibility.Collapsed : Visibility.Visible;
             PanelUdajuScroll.Visibility = rezim ? Visibility.Collapsed : Visibility.Visible;
             PanelZabiracek.Visibility = rezim ? Visibility.Visible : Visibility.Collapsed;
@@ -547,6 +549,60 @@ namespace JISVYK.Controls
             {
                 Msg.Err( ex, id: "Náčrt nákovků - spuštění JISNACRT" );
             }
+        }
+
+        /// <summary>
+        /// VFP VME19_EXPORT (menu "Pokračovat do hrubovacího náčrtu", jen hrubovna): nacrt vykovku se zvetsi, zarovna na rastr
+        /// a otevre v JISNACRT jako novy hrubovaci nacrt (druh 04, objekt = vykres F224); ulozi se az v JISNACRT
+        /// </summary>
+        private void HrubNacrt_Click(object sender, RoutedEventArgs e)
+        {
+            var h = pageBase.Data?.Hlavicka;
+            if (h == null || h.F224.Length == 0)
+                return;
+            try
+            {
+                if (!SmiUpravitNacrt( "04" ))
+                {
+                    Msg.Ok( "Hrubovací náčrt: nemáte oprávnění k úpravě." );
+                    return;
+                }
+                double? zvetseni = ZvetseniOkno.Zadej( Okno, Kresleni.VykovekExport.ZvetseniVychozi, out bool rastr );
+                if (zvetseni == null)
+                    return;
+                string soubor;
+                using (new WaitCursor())
+                {
+                    var (prvky, posunX, posunY) = pageBase.NacrtProExport();
+                    if (prvky == null)
+                        return;
+                    soubor = Kresleni.VykovekExport.UlozSoubor( Kresleni.VykovekExport.Prevod( prvky, posunX, posunY, zvetseni.Value, rastr ) );
+                }
+                ParamKey pk = new ParamKey( "T" );
+                pk.AddT( "F9401", "NEW" );          // VFP _XGNH: vzdy novy nacrt
+                pk.AddT( "F9402", "04" );
+                pk.AddT( "F9403", h.F224 );
+                pk.AddT( "FRW", "1" );
+                pk.AddT( "F201", h.F201 );
+                pk.AddT( "IMPORT", soubor );
+                StartExterniProces.Call( "JISNACRT.EXE", SpravaParametru.CreateParJson( "TMQ", pk ), false );
+            }
+            catch (Exception ex)
+            {
+                Msg.Err( ex, id: "Hrubovací náčrt - spuštění JISNACRT" );
+            }
+        }
+
+        /// <summary> opravneni k uprave druhu nacrtu - stejne pravidlo jako JISNACRT (T2 F9402H: role + druh, spravce 001 vse) </summary>
+        static bool SmiUpravitNacrt(string druh)
+        {
+            var role = LibCast.SetParamList( Goa.Roles ?? "" ).Select( r => (r ?? "").Trim() ).Where( r => r.Length > 0 ).ToList();
+            if (role.Contains( "001" ))
+                return true;
+            if (!SpravaDat.DataFromSelectHide( "_vyk_nacrt_prava", "SELECT RTRIM(klic) AS klic FROM dbo.t2 WHERE hodnota = 'F9402H' AND f0 = ' '" ))
+                return false;
+            var prava = new HashSet<string>( Goa.TableEnum( "_vyk_nacrt_prava" ).Select( r => $"{r[ "klic" ]}".Trim() ), StringComparer.OrdinalIgnoreCase );
+            return role.Any( r => prava.Contains( r + druh ) );
         }
 
         #endregion
@@ -1186,6 +1242,7 @@ namespace JISVYK.Controls
             pageBase.F201 = pageBase.TestF201.Trim();
             pageBase.F224 = pageBase.TestF224.Trim();
             pageBase.FDA01Z = pageBase.TestFDA01Z.Trim();
+            pageBase.FHRUB = pageBase.TestHrub ? "1" : "";
             using (new WaitCursor())
                 pageBase.Nacist();
         }
@@ -1223,8 +1280,10 @@ namespace JISVYK.Controls
         public string F224 { get; set; } = "";
         public string FDA01 { get; set; } = "";
         public string FDA01Z { get; set; } = "";
-        /// <summary> hrubovaci nacrt (VFP tmq.fhrub - normy skupiny HRUB1) - volani z VME18 zatim nepredava </summary>
-        public bool Hrubovaci { get; set; }
+        /// <summary> parametr FHRUB = "1": hrubovna (VFP VME19_CALL_HR / VME19_CALL_HRV - tmq.fhrub) </summary>
+        public string FHRUB { get; set; } = "";
+        /// <summary> hrubovna (VFP tmq.fhrub): normy skupiny HRUB1, vypocty hrubovny, pokracovani do hrubovaciho nacrtu </summary>
+        public bool Hrubovaci => (FHRUB ?? "").Trim() == "1";
 
         /// <summary> nacteny vykovek </summary>
         public VykovekUtility.Vykovek Data { get; private set; }
@@ -1252,6 +1311,7 @@ namespace JISVYK.Controls
         public string TestF201 { get; set; } = "";
         public string TestF224 { get; set; } = "";
         public string TestFDA01Z { get; set; } = "";
+        public bool TestHrub { get; set; }
 
         public void CreateDataBind()
         {
@@ -1260,13 +1320,15 @@ namespace JISVYK.Controls
             ParamAdd( () => F224, "" );
             ParamAdd( () => FDA01, "" );
             ParamAdd( () => FDA01Z, "" );
+            ParamAdd( () => FHRUB, "" );
             ReadParameters();    // parametry volani (TMQ) nebo ulozene z posledniho spusteni
 
             TestFDA01 = FDA01;
             TestF201 = F201;
             TestF224 = F224;
             TestFDA01Z = FDA01Z;
-            MultiPropertyChanged( nameof( TestFDA01 ), nameof( TestF201 ), nameof( TestF224 ), nameof( TestFDA01Z ) );
+            TestHrub = Hrubovaci;
+            MultiPropertyChanged( nameof( TestFDA01 ), nameof( TestF201 ), nameof( TestF224 ), nameof( TestFDA01Z ), nameof( TestHrub ) );
             Nacist();
         }
 
@@ -1284,6 +1346,7 @@ namespace JISVYK.Controls
                 Data = VykovekUtility.Vykovek.Nacti( F201, F224, FDA01, FDA01Z );
                 if (Data != null)
                 {
+                    Data.Hrubovna = Hrubovaci;
                     Data.Otazka = s => Msg.YesNo( s, "Výkovek" );
                     Data.Zprava = s => Msg.Ok( s );
                     Data.Zmeneno = false;
@@ -1292,7 +1355,9 @@ namespace JISVYK.Controls
                 Radky = Data?.RadkyMrizky();
                 Zahlavi();
                 if (Data != null && Data.Hlavicka.F224.Length == 0)
-                    Stav = "Výkovek nenalezen (zadejte provedení FDA01, BČ F201 nebo výkres F224).";
+                    Stav = F201.Length + F224.Length + FDA01.Length + FDA01Z.Length == 0
+                        ? "Informativní výpočet bez výkresu (VFP VME19_CALL) - výkovek nelze uložit."
+                        : "Výkovek nenalezen (zadejte provedení FDA01, BČ F201 nebo výkres F224).";
                 Stranka?.Zobrazit();
             }
             catch (Exception ex)
@@ -1321,7 +1386,7 @@ namespace JISVYK.Controls
             var h = Data?.Hlavicka ?? new HlavickaVykovku();
             // VFP VME19 Init: caption 'VÝKOVEK' pri oprave, jinak 'VYTVÁŘENÍ VÝKOVKU'
             bool oprava = h.FDA01.Length > 0 || FDA01Z.Length > 0;
-            Nadpis = oprava ? "VÝKOVEK" : "VYTVÁŘENÍ VÝKOVKU";
+            Nadpis = (oprava ? "VÝKOVEK" : "VYTVÁŘENÍ VÝKOVKU") + (Hrubovaci ? " - HRUBOVNA" : "");
             Provedeni = h.FDA01.Length == 0 ? (FDA01Z.Length > 0 ? $"nové provedení podle {FDA01Z}" : "nové provedení")
                 : $"provedení {h.F213}   ({h.FDA01})" + (h.FD2 == "P" ? "   - přiřazeno k BČ" : "");
             Zakazka = h.F102.Length == 0 ? "" : $"{h.F102}   {h.F105}";
@@ -1394,6 +1459,35 @@ namespace JISVYK.Controls
             {
                 PripravNacrt();
                 return prvky == null || prvky.Count == 0 ? null : kresleni.Vykresli( generator, prvky, Kresleni.VykovekTisk.ZvetseniTisku );
+            }
+            finally
+            {
+                ZvyraznenyKlic = klic;
+                RezimZabiracek = zab;
+                PripravNacrt();
+            }
+        }
+
+        /// <summary>
+        /// prvky nacrtu pro hrubovaci nacrt (VFP VME19_EXPORT bere Tmg) - bez zvyrazneni vybraneho modulu a barev zabiracky,
+        /// posun jako na obrazovce
+        /// </summary>
+        public (List<Kresleni.Prvek> prvky, double posunX, double posunY) NacrtProExport()
+        {
+            if (Data == null)
+                return (null, 0, 0);
+            string klic = ZvyraznenyKlic;
+            bool zab = RezimZabiracek;
+            ZvyraznenyKlic = "";
+            RezimZabiracek = false;
+            try
+            {
+                PripravNacrt();
+                if (prvky == null || prvky.Count == 0)
+                    return (null, 0, 0);
+                var kopie = prvky.ToList();
+                var (x, y) = kresleni.Posun( generator, kopie );
+                return (kopie, x, y);
             }
             finally
             {

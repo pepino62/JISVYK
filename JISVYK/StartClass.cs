@@ -109,12 +109,12 @@ namespace JISVYK
             AddPage( vykovek, "  Výkovek  ", _backColor: brush );
         }
 
-        // okno s odemcenym zamkem: jiny vykovek se nacte do bezicIho okna (krok 1 - jen prohlidka, neni co ztratit)
+        // okno s odemcenym zamkem: jiny vykovek se nacte do bezicIho okna; rozpracovany (neulozeny) vykovek se neprepise
         public override int LzePrevzitParametry(List<JisParametr> parametry)
         {
-            if (vykovek == null || !parametry.Any( p => new[] { "FDA01", "F201", "F224", "FDA01Z" }.Contains( (p.Name ?? "").ToUpper() ) ))
+            if (vykovek == null || !parametry.Any( p => new[] { "FDA01", "F201", "F224", "FDA01Z", "FHRUB" }.Contains( (p.Name ?? "").ToUpper() ) ))
                 return JisPredaniParametru.Neumi;
-            return JisPredaniParametru.Prevzato;
+            return vykovek.MaNeulozeneZmeny ? JisPredaniParametru.Obsazeno : JisPredaniParametru.Prevzato;
         }
 
         public override void PrevzitParametry(List<JisParametr> parametry) => vykovek?.NacistZParametru();

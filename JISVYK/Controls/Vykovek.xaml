@@ -73,6 +73,7 @@
                 <TextBox Text="{Binding TestF224, UpdateSourceTrigger=PropertyChanged}" Width="70" VerticalContentAlignment="Center" />
                 <Label Content="zásobník FDA01Z" VerticalContentAlignment="Center" Padding="10,0,4,0" />
                 <TextBox Text="{Binding TestFDA01Z, UpdateSourceTrigger=PropertyChanged}" Width="70" VerticalContentAlignment="Center" />
+                <CheckBox Content="hrubovna" IsChecked="{Binding TestHrub}" Margin="10,0,0,0" VerticalAlignment="Center" />
                 <Button Content=" Načíst " Margin="10,0,0,0" Click="TestNacist_Click" />
             </StackPanel>
         </Border>
@@ -333,6 +334,8 @@
                         ToolTip="Vytisknout výkovek (záhlaví, náčrt, rozměry modulů a nákovků)" />
                 <Button x:Name="BtnNacrtNakovku" Style="{StaticResource VkTlacitko}" Click="NacrtNakovku_Click" Content="náčrt nákovků"
                         ToolTip="Prohlídka náčrtu nákovků k výkresu (JISNACRT)" />
+                <Button x:Name="BtnHrubNacrt" Style="{StaticResource VkTlacitko}" Click="HrubNacrt_Click" Content="hrubovací náčrt"
+                        ToolTip="Pokračovat do hrubovacího náčrtu - náčrt výkovku se zvětší, zarovná na rastr a otevře jako nový hrubovací náčrt (JISNACRT)" />
                 <Border Width="1" Margin="6,2" Background="#B9B09E" />
                 <Button x:Name="BtnUlozit" Style="{StaticResource VkTlacitko}" Click="Ulozit_Click" Content="uložit ▾" FontWeight="Bold"
                         ToolTip="Uložit výkovek (VFP VME19 menu Uložit)">
