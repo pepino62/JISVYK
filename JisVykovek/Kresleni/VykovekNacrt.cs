@@ -163,12 +163,162 @@ namespace JISVYK.Kresleni
             prvky.Add( new Prvek( DalsiPoradi( prvky ), "5", x, y, svisly ? 17 : 0, 0, 0, 0, velikost, text, barva ) );
         }
 
+        /// <summary> radek VFP cursoru TmpZ (VME_NACRT_TMPZ: DDN + DDM, poradi FDM02, FDN01) </summary>
+        sealed class RadekZab
+        {
+            public string FDM02, FDM03, FDN01, FDN02;
+            public int FDM04, FDM05, FDN03;
+            public string FKey;
+        }
+
+        /// <summary> radek VFP cursoru TmpZX - jedna zabiraci kota </summary>
+        sealed class KotaZab
+        {
+            public string FPoradi, FText1, FText = "";
+            public double FY, FX1, FX2;
+        }
+
+        List<RadekZab> dataZabiracek = new List<RadekZab>();
+
         /// <summary>
-        /// zabiracky (VFP NCanvas.Zabiracky / NaplnTmpZX / PosledniZ / NeniVedle1) - KROK 5, zatim nic
-        /// <br>vola se na konci Vytvor, je-li Zabiracky = true; prvky pridavat pres TmgCara / TmgText ... do Tmg</br>
+        /// ulozene zabiracky pro kresleni do nacrtu (Zabiracky = true) - VFP VME_NACRT_TMPZ
+        /// <br>jen uzavrene zabiracky; moduly v poradi FDM02, FDN01; osamocene FDN02 '1' (bez souseda '1') -> '0' jako VFP</br>
+        /// </summary>
+        public void NastavZabiracky(IEnumerable<Zabiracka> zabiracky, IEnumerable<ZabirackaModul> moduly)
+        {
+            var hl = (zabiracky ?? Enumerable.Empty<Zabiracka>()).Where( z => z.Uzavrena ).ToDictionary( z => z.Fz0 );
+            dataZabiracek = (moduly ?? Enumerable.Empty<ZabirackaModul>())
+                .Where( m => hl.ContainsKey( m.Fz0 ) )
+                .Select( m => new RadekZab
+                {
+                    FDM02 = hl[ m.Fz0 ].Fz1,
+                    FDM03 = hl[ m.Fz0 ].FTyp,
+                    FDM04 = hl[ m.Fz0 ].FA,
+                    FDM05 = hl[ m.Fz0 ].FB,
+                    FDN01 = m.Fz2,
+                    FDN02 = m.FVyb,
+                    FDN03 = m.FDelka,
+                    FKey = m.FKey
+                } )
+                .OrderBy( r => r.FDM02, StringComparer.Ordinal ).ThenBy( r => r.FDN01, StringComparer.Ordinal )
+                .ToList();
+            // VFP VME_NACRT_TMPZ: typ '1', ktery nesousedi s dalsim '1' (vznika opakovanou editaci ve Vykovku), je ve skutecnosti '0'
+            var d = dataZabiracek;
+            if (d.Count == 1 && d[ 0 ].FDN02 == "1")
+                d[ 0 ].FDN02 = "0";
+            else
+                for (int i = 0; i < d.Count; i++)
+                {
+                    if (d[ i ].FDN02 != "1")
+                        continue;
+                    bool predchozi = i > 0 && d[ i - 1 ].FDN02 == "1";
+                    bool dalsi = i < d.Count - 1 && d[ i + 1 ].FDN02 == "1";
+                    if (!predchozi && !dalsi)
+                        d[ i ].FDN02 = "0";
+                }
+        }
+
+        /// <summary>
+        /// zabiracky (VFP NCanvas.Zabiracky / NaplnTmpZX / PosledniZ / NeniVedle1, vetev ZDAS) - kota pres moduly zabiracky,
+        /// radek zabiracky = VyskaPlatna - poradi * DeltaZ, vlevo prurez; vola se na konci Vytvor, je-li Zabiracky = true
+        /// <br>C# oproti VFP: modul zabiracky se paruje primo podle klice (VFP prochazel TmpZ a TmpZ1 soubezne - chybejici modul posunul vsechny dalsi)</br>
         /// </summary>
         protected virtual void KresliZabiracky()
         {
+            var pixely = Moduly.Vse.Where( m => Hod( m.FTypNak ) != "K" ).GroupBy( m => m.FKey ).ToDictionary( g => g.Key, g => g.First() );
+            var d = dataZabiracek.Where( r => pixely.ContainsKey( r.FKey ) ).ToList();
+            var koty = new List<KotaZab>();
+            bool zac = false;
+            int delka = 0;
+
+            string Prurez(RadekZab r)
+            {
+                switch (r.FDM03)
+                {
+                    case "D": return "`" + r.FDM04;
+                    case "H": return "8hr" + r.FDM04;
+                    case "Q": return Str( r.FDM04 ) + "x" + Str( r.FDM05 );
+                    default: return "??? " + r.FDM04;
+                }
+            }
+            bool PosledniZ(int i) => i + 1 >= d.Count || d[ i + 1 ].FDM02 != d[ i ].FDM02 || d[ i + 1 ].FDN02 != "1";
+            bool NeniVedle1(int i)
+            {
+                bool p = i == 0 || d[ i - 1 ].FDM02 != d[ i ].FDM02 || (d[ i - 1 ].FDN02 != "1" && d[ i - 1 ].FDN02 != "3");
+                bool z = i + 1 >= d.Count || d[ i + 1 ].FDM02 != d[ i ].FDM02 || d[ i + 1 ].FDN02 != "1";
+                return p && z;
+            }
+            KotaZab Nova(RadekZab r, Modul m)
+            {
+                var k = new KotaZab
+                {
+                    FPoradi = r.FDM02,
+                    FText1 = Prurez( r ),
+                    FY = VyskaPlatna - (int.TryParse( r.FDM02, out int n ) ? n : 0) * DeltaZ,
+                    FX1 = m.FX,
+                    FX2 = m.FX + m.FL
+                };
+                koty.Add( k );
+                return k;
+            }
+
+            for (int i = 0; i < d.Count; i++)
+            {
+                RadekZab r = d[ i ];
+                Modul m = pixely[ r.FKey ];
+                if (r.FDN02 == "0" || (r.FDN02 == "1" && NeniVedle1( i )))     // kota jen pres jeden modul
+                {
+                    Nova( r, m ).FText = Str( r.FDN03 );
+                    delka = 0;
+                }
+                else if (r.FDN02 == "1")        // kota pres nekolik modulu
+                {
+                    KotaZab k = koty.Count > 0 ? koty[ koty.Count - 1 ] : null;
+                    if (zac && k != null)
+                    {
+                        delka += r.FDN03;
+                        if (PosledniZ( i ))
+                        {
+                            zac = false;
+                            k.FX2 = k.FX2 == 0 ? m.FX + m.FL : k.FX2 + m.FL;
+                            k.FText = Str( delka );
+                            delka = 0;
+                        }
+                        else
+                            k.FX2 += m.FL;
+                    }
+                    else
+                    {
+                        zac = true;
+                        delka = r.FDN03;
+                        Nova( r, m );
+                    }
+                }
+                else if (r.FDN02 == "3")        // jako 1, ale zacina nova kota
+                {
+                    zac = true;
+                    delka = r.FDN03;
+                    Nova( r, m );
+                }
+                // 2 - vynechany modul
+            }
+
+            string poradi = null;
+            foreach (KotaZab k in koty)
+            {
+                if (poradi != k.FPoradi)
+                {
+                    TmgText( DeltaZX, k.FY + 5, k.FText1.Trim(), "4" );     // prurez na zacatku radku zabiracky
+                    poradi = k.FPoradi;
+                }
+                X1 = k.FX1;
+                X2 = k.FX2;
+                Y1 = k.FY;
+                Y2 = Y1;
+                Kota( k.FText.Trim(), "", "", "" );
+                TmgCara( "2", k.FX1, k.FY - 15, k.FX1, k.FY + 5 );          // vynaseci cary
+                TmgCara( "2", k.FX2, k.FY - 15, k.FX2, k.FY + 5 );
+            }
         }
 
         #endregion

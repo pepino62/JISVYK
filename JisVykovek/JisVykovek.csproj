@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- spolecna knihovna vykovku: data, vypocty, ulozeni, zabiracky (VykovekUtility) a vypoctovy nacrt + tisk (Kresleni)
+     pouzivaji JISVYK (editor vykovku, VFP VME19) a JIS018 (archiv vykovku, VFP VME18) -->
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+
+    <RootNamespace>JISVYK</RootNamespace>
+    <AssemblyName>JisVykovek</AssemblyName>
+
+    <!-- verze z version.txt v koreni repozitare JISVYK -->
+    <JisVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\version.txt').Trim())</JisVersion>
+    <Version>$(JisVersion)</Version>
+    <AssemblyVersion>$(JisVersion).0</AssemblyVersion>
+    <FileVersion>$(JisVersion).0</FileVersion>
+    <InformationalVersion>$(JisVersion)</InformationalVersion>
+
+    <LangVersion>latest</LangVersion>
+    <Platforms>AnyCPU</Platforms>
+    <WarningLevel>4</WarningLevel>
+    <Deterministic>true</Deterministic>
+    <GenerateManifests>false</GenerateManifests>
+    <SignManifests>false</SignManifests>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Printing" />
+    <Reference Include="ReachFramework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\JisResources\JisResources.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- vnitrni cleny (napr. VykovekNacrt) pouzivaji i aplikace -->
+    <InternalsVisibleTo Include="JISVYK" />
+    <InternalsVisibleTo Include="JIS018" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="obj\**;bin\**" />
+    <EmbeddedResource Remove="obj\**;bin\**" />
+    <None Remove="obj\**;bin\**" />
+    <Page Remove="obj\**;bin\**" />
+  </ItemGroup>
+
+</Project>

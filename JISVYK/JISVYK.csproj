@@ -67,6 +67,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\JisResources\JisResources.csproj" />
+    <!-- data, vypocty a nacrt vykovku - spolecne s JIS018 -->
+    <ProjectReference Include="..\JisVykovek\JisVykovek.csproj" />
   </ItemGroup>
 
   <ItemGroup>

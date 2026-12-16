@@ -121,8 +121,11 @@ namespace JISVYK.Kresleni
             return s.Length > 0 ? s : (Goa.Ukey ?? "").Trim();
         }
 
-        /// <summary> vytiskne vykovek (dialog vyberu tiskarny, A4 na vysku); obraz = nacrt v rozliseni ZvetseniTisku (null = bez nacrtu) </summary>
-        public static void Tisk(VykovekUtility.Vykovek v, System.Drawing.Bitmap obraz)
+        /// <summary>
+        /// vytiskne vykovek (dialog vyberu tiskarny, A4 na vysku); obraz = nacrt v rozliseni ZvetseniTisku (null = bez nacrtu)
+        /// <br>nadpis - VME19 "VÝKOVEK", VME_NACRT (JIS018) "KOVÁŘSKÝ NÁČRT"; texty - misto nacrtu (rucni nacrt, kovana tyc - VFP TmpHla.FText1/2)</br>
+        /// </summary>
+        public static void Tisk(VykovekUtility.Vykovek v, System.Drawing.Bitmap obraz, string nadpis = "VÝKOVEK", IList<string> texty = null)
         {
             if (v == null)
                 return;
@@ -132,12 +135,15 @@ namespace JISVYK.Kresleni
             if (pd.ShowDialog() != true)
                 return;
             double sirka = pd.PrintableAreaWidth, vyska = pd.PrintableAreaHeight;
-            pd.PrintVisual( Stranka( v, obraz, sirka, vyska ), $"Výkovek {v.Hlavicka.F802} {v.Hlavicka.F213}".Trim() );
+            pd.PrintVisual( Stranka( v, obraz, sirka, vyska, nadpis, texty ), $"Výkovek {v.Hlavicka.F802} {v.Hlavicka.F213}".Trim() );
         }
 
         /// <summary> stranka tisku (zvlast kvuli testu - ulozeni do PNG) </summary>
-        public static DrawingVisual Stranka(VykovekUtility.Vykovek v, System.Drawing.Bitmap obraz, double sirka, double vyska)
+        public static DrawingVisual Stranka(VykovekUtility.Vykovek v, System.Drawing.Bitmap obraz, double sirka, double vyska,
+                                            string nadpis = "VÝKOVEK", IList<string> texty = null)
         {
+            // pomer stran nacrtu podle obrazku (VME19 800 x 500, kovarsky nacrt 800 x 570)
+            double obrW = obraz == null ? 800 : obraz.Width, obrH = obraz == null ? 500 : obraz.Height;
             var h = v.Hlavicka;
             var x = v.Tmx;
             BitmapSource img = obraz == null ? null : NaBitmapSource( obraz );
@@ -153,9 +159,9 @@ namespace JISVYK.Kresleni
                 double y = okraj;
 
                 // --- nadpis ---
-                FormattedText nadpis = Text( "VÝKOVEK", 16, FontWeights.Bold );
-                dc.DrawText( nadpis, new Point( okraj, y ) );
-                y += nadpis.Height + 6;
+                FormattedText ftNadpis = Text( nadpis ?? "", 16, FontWeights.Bold );
+                dc.DrawText( ftNadpis, new Point( okraj, y ) );
+                y += ftNadpis.Height + 6;
 
                 // --- zahlavi (REPGN: 3 radky udaju) ---
                 double yz = y;
@@ -198,12 +204,23 @@ namespace JISVYK.Kresleni
                 if (img != null)
                 {
                     double volnaV = yTab - 8 - y;
-                    double m = Math.Min( s / 800.0, volnaV / 500.0 );
+                    double m = Math.Min( s / obrW, volnaV / obrH );
                     if (m > 0)
                     {
-                        var rect = new Rect( okraj + (s - 800 * m) / 2, y, 800 * m, 500 * m );
+                        var rect = new Rect( okraj + (s - obrW * m) / 2, y, obrW * m, obrH * m );
                         dc.DrawImage( img, rect );
                         dc.DrawRectangle( null, new Pen( Brushes.Gray, 0.5 ), rect );
+                    }
+                }
+                else if (texty != null && texty.Any( t => !string.IsNullOrWhiteSpace( t ) ))
+                {
+                    // rucni nacrt / kovana tyc: texty uprostred plochy nacrtu (VFP lblTyc1 / lblTyc2)
+                    double yt = y + Math.Max( 20, (yTab - y) / 3 );
+                    foreach (string t in texty.Where( t => !string.IsNullOrWhiteSpace( t ) ))
+                    {
+                        FormattedText ft = Text( t.Trim(), 14, FontWeights.Bold );
+                        dc.DrawText( ft, new Point( okraj + (s - ft.Width) / 2, yt ) );
+                        yt += ft.Height + 12;
                     }
                 }
 
