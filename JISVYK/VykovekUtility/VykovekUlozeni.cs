@@ -613,7 +613,8 @@ namespace JISVYK.VykovekUtility
                         n = cmd.ExecuteNonQuery();
                     }
                     if (n == 0)
-                        using (var cmd = new OleDbCommand( $"INSERT INTO {tab} (fkey, fvalue) VALUES ('FDA01ZAS', ?)", c ))
+                        // F0 nepovoluje NULL (LastKeys: f0 C(1), fkey C(10), fvalue C(50))
+                        using (var cmd = new OleDbCommand( $"INSERT INTO {tab} (f0, fkey, fvalue) VALUES (' ', 'FDA01ZAS', ?)", c ))
                         {
                             cmd.Parameters.AddWithValue( "v", fda01 );
                             cmd.ExecuteNonQuery();
