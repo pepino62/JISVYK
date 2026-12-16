@@ -517,7 +517,7 @@ namespace JISVYK.VykovekUtility
         }
 
         /// <summary> VFP VME10_0STAV - stav zakazky d1.f01 = nejnizsi stav jejich BC, d1.f121 = pozadavek hrubovani (d2.f221) </summary>
-        static void StavZakazky(string f101)
+        internal static void StavZakazky(string f101)
         {
             f101 = (f101 ?? "").Trim();
             if (f101.Length == 0)
@@ -594,9 +594,12 @@ namespace JISVYK.VykovekUtility
         }
 
         /// <summary> VFP VME19_02#040 - xSetLastKey('FDA01ZAS', fda01): provedeni do zasobniku (predloha pro VFP VME18 / VME19_005CALL, 006CALL) </summary>
-        public bool DoZasobniku()
+        public bool DoZasobniku() => DoZasobniku( Hlavicka.FDA01 );
+
+        /// <summary> xSetLastKey('FDA01ZAS', fda01) - i VFP VME18_05DOZAS (archiv vykovku JIS018) </summary>
+        public static bool DoZasobniku(string fda01)
         {
-            string fda01 = Hlavicka.FDA01;
+            fda01 = (fda01 ?? "").Trim();
             if (fda01.Length == 0)
                 return false;
             try
